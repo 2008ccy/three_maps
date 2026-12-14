@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Network, X } from 'lucide-react';
 import type { CatalogNode } from '@/lib/maps/catalog';
 import type { MapDefinition } from '@/lib/maps/types';
 import { buildExpandedGraph, type Atlas, type AtlasEdge, type NodeRef } from '@/lib/maps/expanded-graph';
@@ -10,15 +10,17 @@ import styles from './maps.module.css';
 import radial from './radial-graph.module.css';
 
 type Props = {
-  atlas: Atlas; map: MapDefinition; matches: CatalogNode[]; expanded: string[]; selected: NodeRef | null; focus: string;
+  atlas: Atlas; map: MapDefinition; matches: CatalogNode[]; totalPoints?: number; expanded: string[]; selected: NodeRef | null; focus: string;
   scope: 'core' | 'all'; onScope: (scope: 'core' | 'all') => void; onSelect: (ref: NodeRef) => void;
   onToggle: (id: string) => void; onCollapse: () => void;
 };
-export function RadialGraph({ atlas, map, matches, expanded, selected, focus, scope, onScope, onSelect, onToggle, onCollapse }: Props) {
+export function RadialGraph({ atlas, map, matches, totalPoints, expanded, selected, focus, scope, onScope, onSelect, onToggle, onCollapse }: Props) {
   const graph = useMemo(() => buildExpandedGraph(atlas, map, matches, expanded, scope, selected), [atlas, map, matches, expanded, scope, selected]);
   const [pinnedKey, setPinnedKey] = useState('');
   const pinned = graph.lines.find(line => line.id === pinnedKey);
   const details = useRef<HTMLElement>(null);
+  const matchedPoints = matches.filter(node => node.parent).length;
+  const filtered = typeof totalPoints === 'number' && matchedPoints < totalPoints;
   useEffect(() => { if (pinnedKey) details.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }, [pinnedKey]);
   function relations(edges: AtlasEdge[]) {
     return edges.map(edge => {
@@ -31,8 +33,15 @@ export function RadialGraph({ atlas, map, matches, expanded, selected, focus, sc
     });
   }
   return <section className={radial.graph} aria-label={map.title.replace('地图', '关系图')}>
-    <header className={radial.header}><div><strong>沿着联系，展开理解</strong><span>点击主题展开 · 点击知识点阅读 · 拖动节点或空白</span></div>
-      <div className={radial.scopes} role="group" aria-label="本图关系范围"><button type="button" aria-pressed={scope === 'core'} onClick={() => onScope('core')}>核心联系</button><button type="button" aria-pressed={scope === 'all'} onClick={() => onScope('all')}>全部联系</button></div>
+    <header className={radial.header}>
+      <div className={radial.headerTitle}>
+        <strong><Network size={15} aria-hidden="true" />关系图</strong>
+        <span>点击主题展开 · 点击知识点阅读 · 拖动节点或空白</span>
+      </div>
+      <div className={radial.headerRight}>
+        {filtered && <span className={radial.matchStatus} aria-live="polite">已筛选 {matchedPoints} / {totalPoints} 个知识点</span>}
+        <div className={radial.scopes} role="group" aria-label="本图关系范围"><button type="button" aria-pressed={scope === 'core'} onClick={() => onScope('core')}>核心联系</button><button type="button" aria-pressed={scope === 'all'} onClick={() => onScope('all')}>全部联系</button></div>
+      </div>
     </header>
     <RadialCanvas graph={graph} pinned={pinnedKey} selected={selected} focus={focus} onPin={key => setPinnedKey(key === pinnedKey ? '' : key)} onSelect={onSelect} onToggle={onToggle} onCollapse={onCollapse} />
     <div className={radial.caption}><span>{expanded.length} 个主题已展开 · {graph.relations.filter(edge => edge.sourceMap !== edge.targetMap).length} 条跨图联系</span><span>拖动后轻轻回摆 · 线上的数字表示联系数</span></div>

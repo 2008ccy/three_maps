@@ -55,7 +55,17 @@ void main() {
   motion *= smoothstep(14.0,32.0,distance(p,vec2(821.0,566.0)));
   vec2 uv = clamp((p + v_offset * motion) / vec2(1487.0,1058.0), vec2(0.0), vec2(1.0));
   vec4 pixel = texture2D(u_image,uv);
-  gl_FragColor = vec4(pixel.rgb,alpha * pixel.a);
+  float c0 = 205.0 - 25.0 * sin(p.x * 0.005);
+  float c1 = 380.0 - 25.0 * sin(p.x * 0.006 + 1.0);
+  float c2 = 603.0 + 36.0 * sin(p.x * 0.005 + 2.0);
+  float b0 = exp(-0.5 * pow((p.y - c0) / 74.0, 2.0));
+  float b1 = exp(-0.5 * pow((p.y - c1) / 96.0, 2.0));
+  float b2 = exp(-0.5 * pow((p.y - c2) / 118.0, 2.0));
+  vec3 tint = (b0 * vec3(0.941, 0.635, 0.690) + b1 * vec3(0.416, 0.847, 0.733) + b2 * vec3(0.812, 0.663, 0.988)) / (b0 + b1 + b2 + 1e-5);
+  float lum = dot(pixel.rgb, vec3(0.299, 0.587, 0.114));
+  float tintMix = smoothstep(0.05, 0.28, lum) * (1.0 - smoothstep(0.76, 0.98, lum)) * 0.72 * (1.0 - labels);
+  vec3 color = mix(pixel.rgb, clamp(lum * tint * 1.42, 0.0, 1.0), tintMix);
+  gl_FragColor = vec4(color, alpha * pixel.a);
 }`;
 
 /** Preserve the selected artwork's point-cloud depth; animate its local currents on a small mesh. */
@@ -169,7 +179,8 @@ export function ParticleSurface() {
       if (!media.matches && !document.hidden && visible) frame = requestAnimationFrame(draw);
     }
     function resize() {
-      const rect = wrapper!.getBoundingClientRect(), ratio = Math.min(window.devicePixelRatio || 1,1.5);
+      const rect = element!.getBoundingClientRect(), ratio = Math.min(window.devicePixelRatio || 1,1.5);
+      if (!rect.width || !rect.height) return;
       element!.width = Math.round(rect.width * ratio); element!.height = Math.round(rect.height * ratio);
       gpu.viewport(0,0,element!.width,element!.height); sync();
     }
@@ -192,7 +203,7 @@ export function ParticleSurface() {
     };
     image.src = artwork;
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); }); observer.observe(wrapper);
-    const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(wrapper);
+    const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(element); resizeObserver.observe(wrapper);
     element.addEventListener('webglcontextlost',contextLost); document.addEventListener('visibilitychange',sync); media.addEventListener('change',sync);
     return () => {
       disposed = true; cancelAnimationFrame(frame); image.onload = null; observer.disconnect(); resizeObserver.disconnect();
@@ -201,7 +212,7 @@ export function ParticleSurface() {
     };
   }, []);
   return <div ref={host} className={styles.scene} aria-hidden="true" data-ready="false">
-    <svg className={styles.fallback} viewBox="0 90 1487 660" preserveAspectRatio="none" focusable="false">
+    <svg className={styles.fallback} viewBox="0 90 1487 660" preserveAspectRatio="xMaxYMid meet" focusable="false">
       <defs>
         <filter id={`${maskId}-blur`} filterUnits="userSpaceOnUse" x="0" y="90" width="1487" height="660">
           <feGaussianBlur stdDeviation="15" />

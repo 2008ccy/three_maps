@@ -39,7 +39,10 @@ export function RadialCanvas({ graph, pinned, selected, focus, onPin, onSelect, 
 
   function paintCamera() {
     const current = cameraRef.current, offset = pan.current;
-    if (world.current) world.current.style.transform = `translate(${current.x+offset.x}px, ${current.y+offset.y}px) scale(${current.scale})`;
+    if (world.current) {
+      world.current.style.transform = `translate(${current.x+offset.x}px, ${current.y+offset.y}px) scale(${current.scale})`;
+      world.current.dataset.zoomCompact = String(current.scale < 0.62);
+    }
     if (zoomLabel.current) zoomLabel.current.textContent = `${Math.round(current.scale*100)}%`;
   }
   function stopCameraTransition(finish = false) {

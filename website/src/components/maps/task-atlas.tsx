@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowUpRight, BookOpen, Boxes, Compass, MessagesSquare, RotateCcw } from 'lucide-react';
+import { ArrowRight, BookOpen, Boxes, Compass, MessagesSquare, RotateCcw } from 'lucide-react';
 import { mapLabels, type MapKey } from '@/lib/map-labels';
 import type { AtlasEdge, AtlasNode } from '@/lib/maps/task-atlas';
 import styles from './task-atlas.module.css';
@@ -16,14 +16,19 @@ function wire(a: AtlasNode, b: AtlasNode) {
   const start = x(left.column) + 94, end = x(right.column) - 94;
   const sy = y(left.row), ey = y(right.row);
   if (left.column === right.column) {
-    const bend = start + 25;
+    const [top, bottom] = left.row < right.row ? [sy, ey] : [ey, sy];
+    if (Math.abs(left.row - right.row) === 1) {
+      const cx = x(left.column);
+      return `M${cx} ${top + 23} V${bottom - 23}`;
+    }
+    const bend = start + 26;
     return `M${start} ${sy} C${bend} ${sy},${bend} ${ey},${start} ${ey}`;
   }
   if (right.column - left.column > 1) {
-    const bypass = Math.min(sy, ey) - 37;
-    return `M${start} ${sy} C${start+35} ${sy},${start+35} ${bypass},${start+60} ${bypass} H${end-60} Q${end-30} ${bypass},${end-20} ${ey-14} T${end} ${ey}`;
+    const bypass = Math.min(sy, ey) - 38;
+    return `M${start} ${sy} C${start+36} ${sy},${start+36} ${bypass},${start+62} ${bypass} H${end-62} C${end-36} ${bypass},${end-36} ${ey},${end} ${ey}`;
   }
-  return `M${start} ${sy} C${start+55} ${sy},${end-55} ${ey},${end} ${ey}`;
+  return `M${start} ${sy} C${start+58} ${sy},${end-58} ${ey},${end} ${ey}`;
 }
 
 export function TaskAtlas({ nodes, edges }: { nodes: AtlasNode[]; edges: AtlasEdge[] }) {
@@ -46,10 +51,13 @@ export function TaskAtlas({ nodes, edges }: { nodes: AtlasNode[]; edges: AtlasEd
     <div className={styles.diagram} onMouseLeave={() => setActive(null)}>
       <svg viewBox="0 0 1100 310" preserveAspectRatio="none" aria-hidden="true">
         {branches.map((n) => <path key={n.id} data-muted={!!active && !adjacent.has(n.id)} className={styles.trunk}
-          d={`M185 167 C230 167,220 ${y(n.row)},${x(n.column)-94} ${y(n.row)}`} />)}
-        {visibleEdges.map((e) => <path key={e.from+e.to} data-active={!!active && [e.from,e.to].includes(active)}
-          data-muted={!!active && ![e.from,e.to].includes(active)}
-          d={wire(nodes.find((n) => n.id === e.from)!, nodes.find((n) => n.id === e.to)!)}><title>{e.label}</title></path>)}
+          d={`M180 167 C222 167,228 ${y(n.row)},${x(n.column)-94} ${y(n.row)}`} />)}
+        {visibleEdges.map((e) => {
+          const from = nodes.find((n) => n.id === e.from)!, to = nodes.find((n) => n.id === e.to)!;
+          return <path key={e.from+e.to} data-intra={from.column === to.column || undefined} data-active={!!active && [e.from,e.to].includes(active)}
+            data-muted={!!active && ![e.from,e.to].includes(active)}
+            d={wire(from, to)}><title>{e.label}</title></path>;
+        })}
       </svg>
       <Link className={styles.hub} href="/docs/domain/#node-task"><MessagesSquare size={20} /><strong>课程答疑助手</strong></Link>
       {mapLabels.map(({ id, title }, i) => (!map || id === map) && <span key={id} className={styles.lane} data-map={id} style={{ left: x(i)/11+'%' }}>{title}</span>)}
@@ -58,14 +66,14 @@ export function TaskAtlas({ nodes, edges }: { nodes: AtlasNode[]; edges: AtlasEd
         return <Link key={n.id} href={n.href} title={n.caption} data-map={n.map} data-muted={!!active && !adjacent.has(n.id)}
           data-active={active === n.id} className={styles.node} style={{ left: x(n.column)/11+'%', top: y(n.row)/3.1+'%' }}
           onMouseEnter={() => setActive(n.id)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(n.id)} onBlur={() => setActive(null)}>
-          <Icon size={16} /><strong>{n.title}</strong><ArrowUpRight size={12} />
+          <Icon size={16} /><strong>{n.title}</strong><ArrowRight size={13} />
         </Link>;
       })}
     </div>
     <div className={styles.tree} key={resetKey}><Link href="/docs/domain/#node-task"><MessagesSquare size={17} />课程答疑助手</Link>
       {mapLabels.filter(({id}) => !map || id === map).map(({ id, title }) => <details key={id} data-map={id} open={!!map}>
         <summary>{title}</summary>
-        {visible.filter((n) => n.map === id).map((n) => <div key={n.id}><Link href={n.href}>{n.caption}<ArrowUpRight size={14} /></Link>
+        {visible.filter((n) => n.map === id).map((n) => <div key={n.id}><Link href={n.href}>{n.caption}<ArrowRight size={14} /></Link>
           <small>关联节点</small>{edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => {
             const target = nodes.find((item) => item.id === (e.from === n.id ? e.to : e.from))!;
             return <Link className={styles.treeTag} href={target.href} key={target.id}>{target.title}</Link>;
