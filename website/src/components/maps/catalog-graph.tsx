@@ -79,7 +79,7 @@ export function CatalogGraph({ nodes, edges, selected, onSelect }: { nodes: Cata
             const bend = sameGroup ? Math.min(x1, x2) - 18 - index % 3 * 6 : (x1 + x2) / 2;
             const d = sameGroup ? `M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}` : `M${x1},${y1} C${x1},${(y1+y2)/2} ${x2},${(y1+y2)/2} ${x2},${y2}`;
             return <g key={edge.id} data-edge-kind={edge.kind} opacity={selected && edge.from !== selected && edge.to !== selected ? .15 : 1}>
-              <title>{from.title} → {to.title}：{edge.label}；依据待核实</title><path d={d} markerEnd={`url(#${marker})`} />
+              <title>{from.title} → {to.title}：{edge.label}；依据{edge.verification}</title><path d={d} markerEnd={`url(#${marker})`} />
               <text x={sameGroup ? Math.max(12, bend + 5) : bend} y={(y1+y2)/2} textAnchor={sameGroup ? 'start' : 'middle'}>{edge.label}</text>
             </g>;
           })}

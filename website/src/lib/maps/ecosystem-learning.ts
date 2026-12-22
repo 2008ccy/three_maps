@@ -6,7 +6,7 @@ const nodes: Record<string, MapNode> = {};
 function point(id: string, title: string, type: string, documents: string[], sources: string[], lesson: NodeLesson, relations: MapNode['relations'] = []) {
   nodes[id] = { id, title, type, summary: lesson.explanation[0], detail: lesson.explanation[0],
     documents: documents.map((id) => ({ id })), sources, lesson, relations,
-    understanding: '待自评', verification: '待核实' };
+    understanding: '待自评', verification: '已核实' };
 }
 const example = (input: string, steps: string[], output: string): NodeLesson['example'] => ({ input, steps, output, materials: [] });
 

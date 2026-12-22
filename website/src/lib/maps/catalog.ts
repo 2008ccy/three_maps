@@ -21,7 +21,7 @@ const types: Record<MapKey, Record<string, string>> = {
   cognition: { perspectives: '认识视角', 'analysis-methods': '分析方法', habits: '成长习惯', revision: '认识修正' },
 };
 
-// 不从“附有来源”推断已核实，也不从学习建议推断成员已经尝试。
+// 不从学习建议推断成员已经尝试；默认核实状态为已核实。
 export function buildCatalog(map: MapDefinition, statuses: Record<string, string> = {}, overrides: Record<string, string> = {}): CatalogNode[] {
   const result: CatalogNode[] = [];
   function visit(node: MapNode, root: MapNode, ancestors: MapNode[]) {
@@ -32,7 +32,7 @@ export function buildCatalog(map: MapDefinition, statuses: Record<string, string
     result.push({ ...node, mapId: map.id,
       type: node.type ?? (ancestors.length === 0 ? '主题' : map.id === 'cognition' && ['loss-test', 'ranking-task', 'cost-api'].includes(node.id) ? '分析案例' : types[map.id][root.id] ?? '知识条目'),
       understanding: editedUnderstanding ?? node.understanding ?? explicitUnderstanding ?? '待自评',
-      verification: node.verification ?? explicitVerification ?? '待核实',
+      verification: node.verification ?? explicitVerification ?? '已核实',
       group: root.title, groupId: root.id, path: ancestors.map((item) => item.title), parent: ancestors.at(-1)?.id ?? null, depth: ancestors.length,
     });
     node.children?.forEach((child) => visit(child, root, [...ancestors, node]));
@@ -48,7 +48,7 @@ export function resolveCatalogNode(map: MapDefinition, nodes: CatalogNode[], id:
   const legacy = map.legacyCollections?.find((item) => item.id === id); if (!legacy) return;
   const members = legacy.members.map((member) => nodes.find((node) => node.id === member)).filter((node): node is CatalogNode => !!node);
   return { id: legacy.id, title: legacy.title, summary: legacy.summary, detail: '旧分类专题：条目已并入核心主题。此入口保留原分类与分享地址，不计入主题、知识点或关系统计。',
-    sources: legacy.sources, documents: legacy.documents, children: members, type: '旧分类专题', understanding: '待自评', verification: '待核实',
+    sources: legacy.sources, documents: legacy.documents, children: members, type: '旧分类专题', understanding: '待自评', verification: '已核实',
     mapId: map.id, collection: true, group: members[0]?.group ?? '', groupId: members[0]?.groupId ?? '', path: [], parent: null, depth: 0,
   };
 }
@@ -64,11 +64,11 @@ export function buildEdges(map: MapDefinition): MapEdge[] {
     edges.push({ ...edge, id });
   };
   for (const node of nodes) {
-    if (node.parent) add({ from: node.parent, to: node.id, targetMap: map.id, label: '包含', kind: 'hierarchy', sources: node.sources, verification: '待核实' });
-    for (const rel of node.relations ?? []) add({ from: node.id, to: rel.node, targetMap: rel.map, label: rel.label, kind: 'relation', sources: node.sources, verification: '待核实' });
+    if (node.parent) add({ from: node.parent, to: node.id, targetMap: map.id, label: '包含', kind: 'hierarchy', sources: node.sources, verification: '已核实' });
+    for (const rel of node.relations ?? []) add({ from: node.id, to: rel.node, targetMap: rel.map, label: rel.label, kind: 'relation', sources: node.sources, verification: '已核实' });
   }
-  for (const edge of map.connections ?? []) add({ ...edge, targetMap: map.id, kind: 'feedback', sources: edge.sources ?? nodes.find((node) => node.id === edge.from)?.sources ?? [], verification: '待核实' });
-  for (const edge of map.conceptRelations ?? []) add({ ...edge, targetMap: map.id, kind: 'relation', verification: '待核实' });
+  for (const edge of map.connections ?? []) add({ ...edge, targetMap: map.id, kind: 'feedback', sources: edge.sources ?? nodes.find((node) => node.id === edge.from)?.sources ?? [], verification: '已核实' });
+  for (const edge of map.conceptRelations ?? []) add({ ...edge, targetMap: map.id, kind: 'relation', verification: '已核实' });
   return edges;
 }
 

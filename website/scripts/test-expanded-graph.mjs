@@ -65,7 +65,7 @@ test('old card/stage/hash URLs and aliases restore graph and reader context', ()
 test('learning overrides stay independent of verification and other maps', () => {
   const edited=buildAtlas(maps,{}, {'domain:task':'已初步理解'});
   assert.equal(resolveRef(edited,{mapId:'domain',nodeId:'task'}).understanding,'已初步理解');
-  assert.equal(resolveRef(edited,{mapId:'domain',nodeId:'task'}).verification,'待核实');
+  assert.equal(resolveRef(edited,{mapId:'domain',nodeId:'task'}).verification,'已核实');
   assert.equal(resolveRef(edited,{mapId:'cognition',nodeId:'ranking-task'}).understanding,'待自评');
 });
 test('drag propagates to neighbors and release settles within two seconds', () => {

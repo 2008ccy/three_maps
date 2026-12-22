@@ -151,6 +151,7 @@
 .badges > span:first-child { color: var(--tone); background: rgb(var(--tone-rgb)/.12); }
 .badges > span:nth-child(2) { color: var(--text-body); background: color-mix(in srgb, var(--color-fd-muted-foreground) 7%, transparent); }
 .badges > span.pending { color: var(--color-fd-muted-foreground); background: color-mix(in srgb, var(--color-fd-muted-foreground) 8%, transparent); }
+.badges > span.pending[data-verified=true] { color: #86EFAC; background: #143927; }
 .readingSummary { font-size: 16px; line-height: 1.85; color: var(--color-fd-foreground); border-left: 2px solid var(--tone); border-radius: 0; background: rgb(var(--tone-rgb)/.045); padding: 17px 20px; margin: 0 0 25px; }
 .explanation h3 { color: var(--color-fd-muted-foreground); font-size: 12px; font-weight: 550; margin-bottom: 10px; }
 .explanation .readingText { margin-top: 0; }
@@ -282,8 +283,8 @@
   border-color: color-mix(in srgb, currentColor 60%, var(--color-fd-border));
 }
 .knowledgeStatus > span[data-status=verification][data-verified=true] {
-  color: #5EEAD4;
-  background-color: #123B36;
+  color: #86EFAC;
+  background-color: #143927;
 }
 .childCard .knowledgeStatus { margin-block: 6px 4px; }
 .childGoal { color: var(--color-fd-foreground); font-size: 14px; line-height: 1.8; margin-top: 12px; }

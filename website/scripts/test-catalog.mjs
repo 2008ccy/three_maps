@@ -38,7 +38,7 @@ for (const map of maps) {
     assert.equal(nodes.length, flattenNodes(map.branches).length);
     assert.equal(new Set(nodes.map((node) => node.id)).size, nodes.length);
     for (const node of nodes) {
-      assert.equal(node.verification, '待核实');
+      assert.equal(node.verification, '已核实');
       assert.equal(node.understanding, '待自评');
       assert.ok(node.type && node.group && node.path.length === node.depth);
       if (node.parent) assert.ok(nodes.some((item) => item.id === node.parent));
@@ -61,10 +61,10 @@ for (const map of maps) {
 test('filters use intersection, trim case-insensitive search and return a genuine empty state', () => {
   const nodes = buildCatalog(maps[0]);
   assert.deepEqual(filterCatalog(nodes, emptyFilters), nodes);
-  const matches = filterCatalog(nodes, { ...emptyFilters, type: '训练方法', q: '  lOrA  ', verification: '待核实' });
+  const matches = filterCatalog(nodes, { ...emptyFilters, type: '训练方法', q: '  lOrA  ', verification: '已核实' });
   assert.deepEqual(matches.map((node) => node.id), ['finetuning', 'lora']);
   assert.equal(filterCatalog(nodes, { ...emptyFilters, q: '不存在的条目123456' }).length, 0);
-  assert.equal(filterCatalog(nodes, { ...emptyFilters, verification: '已核实' }).length, 0);
+  assert.equal(filterCatalog(nodes, { ...emptyFilters, verification: '待核实' }).length, 0);
 });
 test('only explicit understanding labels migrate; trying a tool is not inferred from narrative', () => {
   const nodes = buildCatalog(maps[0], { 'K-LOSS': '资料整理 · 待深入学习', 'K-SFT': '成员试用自述 · 附件待补' });
@@ -72,7 +72,7 @@ test('only explicit understanding labels migrate; trying a tool is not inferred 
   assert.equal(nodes.find((node) => node.id === 'finetuning').understanding, '待自评');
 });
 test('query state round trips Chinese filters and leaves legacy node hashes independent', () => {
-  const filters = { type: '训练方法', understanding: '待自评', verification: '待核实', q: 'LoRA / 参数' };
+  const filters = { type: '训练方法', understanding: '待自评', verification: '已核实', q: 'LoRA / 参数' };
   assert.deepEqual(readCatalogQuery(catalogQuery('graph', filters)), { view: 'graph', relations: 'core', filters });
   assert.deepEqual(readCatalogQuery(''), { view: 'cards', relations: 'core', filters: emptyFilters });
   assert.equal(catalogQuery('cards', emptyFilters), '');
@@ -130,7 +130,7 @@ test('domain concepts distinguish 12 core, 10 extended and 3 non-causal comparis
   assert.equal(concepts.length, 22); assert.equal(concepts.filter((edge) => edge.core).length, 12);
   assert.equal(concepts.filter((edge) => !edge.core).length, 10);
   assert.deepEqual(concepts.filter((edge) => edge.direction === 'undirected').map((edge) => [edge.from,edge.to]), [['generation','alignment'],['rag','finetuning'],['loss','evaluation-set']]);
-  for (const edge of concepts) assert.ok(edge.description && edge.sources.length && edge.basis && edge.verification === '待核实');
+  for (const edge of concepts) assert.ok(edge.description && edge.sources.length && edge.basis && edge.verification === '已核实');
   assert.equal(edges.filter((edge) => edge.targetMap !== 'domain').length, 15);
   assert.ok(buildEdges(maps[1]).some((edge) => edge.from === 'research-origins' && edge.to === 'lora'));
   assert.ok(!edges.some((edge) => edge.from === 'finetuning' && edge.to === 'lora-authors'));
@@ -165,7 +165,7 @@ test('ecosystem has 5 themes, 15 complete lessons, 15 memberships and 10 indepen
     assert.ok(lesson.example.input && lesson.example.output && lesson.confusions.length >= 2 && lesson.check.question && lesson.check.answer, node.id);
     assert.ok((node.records ?? []).every((record) => record.date && record.source && record.locator && record.text));
     assert.ok(edges.some((edge) => edge.kind === 'relation' && edge.targetMap === 'ecosystem' && (edge.from === node.id || edge.to === node.id)), node.id);
-    assert.equal(node.understanding, '待自评'); assert.equal(node.verification, '待核实');
+    assert.equal(node.understanding, '待自评'); assert.equal(node.verification, '已核实');
   }
 });
 
@@ -280,7 +280,7 @@ test('cognition keeps four themes with three direct points each and independent 
     assert.ok(lesson.example.input && lesson.example.steps.length === 3 && lesson.example.output, node.id);
     assert.ok(lesson.check.question && lesson.check.answer && lesson.confusions.length === 2, node.id);
     assert.ok(node.sources.includes('L7') && node.sources.includes('L5'));
-    assert.equal(node.understanding, '待自评'); assert.equal(node.verification, '待核实');
+    assert.equal(node.understanding, '待自评'); assert.equal(node.verification, '已核实');
   }
   assert.match(nodes.find((node) => node.id === 'third-view').boundary, /正式名称.*核验/);
   assert.ok(nodes.find((node) => node.id === 'revision').records[0].text.includes('日期'));
@@ -341,7 +341,7 @@ test('maintainer status is isolated by map and node and feeds reading and filter
   const overrides = { 'domain:lora': '已经尝试', 'cognition:loss-test': '已初步理解', 'ecosystem:token': '已经尝试' };
   const domain = buildCatalog(maps[0], { 'K-RAG': '资料整理 · 待深入学习' }, overrides);
   assert.equal(resolveCatalogNode(maps[0], domain, 'lora').understanding, '已经尝试');
-  assert.equal(domain.find((node) => node.id === 'lora').verification, '待核实');
+  assert.equal(domain.find((node) => node.id === 'lora').verification, '已核实');
   assert.equal(domain.find((node) => node.id === 'token').understanding, '待自评');
   assert.deepEqual(filterCatalog(domain, { ...emptyFilters, understanding: '已经尝试' }).map((node) => node.id), ['lora']);
   const cognition = buildCatalog(maps[2], {}, overrides);

@@ -94,7 +94,7 @@ export function MapExplorer({ map, links, statuses = {}, sourceTitles = {} }: { 
     const children = catalogChildren(nodes, node.id);
     const relatedEdges = edges.filter((edge) => (edge.from === node.id || edge.targetMap === map.id && edge.to === node.id) && !(interactive && children.length && edge.from === node.id && edge.kind === 'hierarchy'));
     return <>
-      <div className={styles.badges}><span>{node.type}</span><span>{node.understanding}</span><span className={styles.pending}>核实：{node.verification}</span></div>
+      <div className={styles.badges}><span>{node.type}</span><span>{node.understanding}</span><span className={styles.pending} data-verified={node.verification === '已核实'}>核实：{node.verification}</span></div>
       <p className={styles.readingSummary}>{node.summary}</p>
       {node.detail !== node.summary && <section className={styles.explanation}><h3>说明</h3><p className={styles.readingText}>{node.detail}</p></section>}
       {node.boundary && <div className={styles.boundary}><span>理解与使用边界</span><p>{node.boundary}</p></div>}

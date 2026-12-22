@@ -785,7 +785,7 @@ const branches: MapNode[] = groups.map(([id, title, doc, members]) => ({
     id: key, ...metadata[key], ...lessons[key], detail: lessons[key].lesson.explanation[0],
     relations: metadata[key].relations?.filter((edge, index, all) => all.findIndex((item) => item.map === edge.map && item.node === edge.node) === index),
     type: id === 'perspectives' ? '认识视角' : id === 'analysis-methods' ? '分析案例' : id === 'habits' ? '成长习惯' : '认识修正',
-    understanding: '待自评', verification: '待核实',
+    understanding: '待自评', verification: '已核实',
   })),
 }));
 export const cognitionMap: MapDefinition = {

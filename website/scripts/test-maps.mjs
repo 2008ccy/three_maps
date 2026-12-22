@@ -229,8 +229,14 @@ test('exported map cards and details publish the status recorded for each active
       const expected = overrides[map.id + ':' + card.node] ?? card.original;
       const detail = $('#node-' + card.node);
       assert.equal(detail.find('[data-status="learning"]').first().text(), '学习状态：' + expected, card.node);
+      assert.equal(detail.find('[data-status="verification"]').first().text(), '核实状态：已核实', card.node);
+      assert.equal(detail.find('[data-status="verification"]').first().attr('data-verified'), 'true', card.node);
       const buttons = $('button').filter((_, button) => $(button).attr('aria-label') === '打开知识点：' + card.title);
-      if (buttons.length) assert.equal(buttons.find('[data-status="learning"]').first().text(), '学习状态：' + expected);
+      if (buttons.length) {
+        assert.equal(buttons.find('[data-status="learning"]').first().text(), '学习状态：' + expected);
+        assert.equal(buttons.find('[data-status="verification"]').first().text(), '核实状态：已核实');
+        assert.equal(buttons.find('[data-status="verification"]').first().attr('data-verified'), 'true');
+      }
     }
   }
 });
