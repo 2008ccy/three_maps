@@ -44,7 +44,7 @@ function FeedbackRecord({ item, expanded = false, releasedVersions }: { item: Pu
       {reference && <a className={styles.reference} href={reference} target="_blank" rel="noopener noreferrer">参考链接 <ArrowUpRight size={14} aria-hidden="true" /><span>{reference}</span></a>}
       {referenceText && !reference && <p className={styles.reference}>参考地址<span>{referenceText}</span></p>}
       {(item.reply || item.resolution) && <section className={styles.response} aria-label="小组处理记录">{item.reply && <><h3>小组回复</h3><p className={styles.plainText}>{item.reply}</p></>}{item.resolution && <><h3>处理说明</h3><p className={styles.plainText}>{item.resolution}</p></>}</section>}
-      <nav className={styles.recordLinks} aria-label="反馈关联入口">{target && <Link href={target.href}>查看反馈对象 <ArrowUpRight size={14} aria-hidden="true" /></Link>}{release ? <Link href={release}>已发布版本 {item.releaseVersion}<ArrowUpRight size={14} aria-hidden="true" /></Link> : item.releaseVersion && <span>关联版本 {item.releaseVersion}</span>}<a href={withBasePath(feedbackHref(item.id))}>打开这条反馈 <ArrowUpRight size={14} aria-hidden="true" /></a></nav>
+      {(release || item.releaseVersion) && <nav className={styles.recordLinks} aria-label="反馈关联版本">{release ? <Link href={release}>已发布版本 {item.releaseVersion}<ArrowUpRight size={14} aria-hidden="true" /></Link> : <span>关联版本 {item.releaseVersion}</span>}</nav>}
     </div>
   </details>;
 }
