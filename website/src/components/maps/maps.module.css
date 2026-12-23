@@ -247,8 +247,8 @@
 .map[data-learning] .groupCardBottom > span { font-size: 13px; line-height: 1.7; }
 .map[data-learning] .groupCardBottom > svg { color: var(--tone); flex-shrink: 0; }
 .map[data-learning] .domainDialog { width: min(920px,calc(100% - 64px)); max-height: 88dvh; top: 6dvh; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
-.domainPanelTop { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; padding: 16px 24px; border-bottom: 1px solid var(--color-fd-border); background: var(--color-fd-card); }
-.domainPanelTop > div { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; color: var(--color-fd-muted-foreground); font-size: 13px; }
+.domainPanelTop { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; padding: 16px 28px; border-bottom: 1px solid var(--color-fd-border); background: var(--color-fd-card); }
+.domainPanelTop > div { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; color: var(--color-fd-muted-foreground); font-size: 13.5px; }
 .domainPanelTop button { display: flex; align-items: center; gap: 7px; min-height: 36px; color: var(--tone); }
 .domainPanelTop .lessonViewSwitch { padding-left: 14px; border-left: 1px solid var(--color-fd-border); color: var(--text-body); }
 .domainPanelTop > button { width: 38px; justify-content: center; flex-shrink: 0; border: 1px solid var(--color-fd-border); border-radius: var(--radius); color: var(--text-body); }
@@ -256,13 +256,13 @@
 .domainReadingColumn { max-width: 720px; margin-inline: auto; }
 .map[data-learning] .outline :is(.lesson,.lessonRelations,.lessonSources,.lessonAdvanced) { max-width: 720px; margin-inline: auto; }
 .domainDialog[data-topic=true] .domainReadingColumn { max-width: none; }
-.lessonRole { font-size: 12px; color: var(--tone); margin-bottom: 4px; letter-spacing: .02em; }
+.lessonRole { font-size: 13px; color: var(--tone); margin-bottom: 6px; letter-spacing: .03em; }
 .domainDialog h2 { font-family: var(--font-serif-display); font-size: 30px; font-weight: 600; letter-spacing: -.015em; margin: 6px 0 24px; }
-.topicTeaching { font-size: 15px; line-height: 1.8; color: var(--text-body); }
-.topicTeaching > p { margin-bottom: 12px; }
-.topicTeaching .readingSummary { font-size: 15px; padding: 10px 14px; margin: 0 0 14px; }
-.topicTeaching > strong { font-size: 14px; line-height: 1.7; display: block; color: var(--color-fd-foreground); font-weight: 500; }
-.classification { border-left: 2px solid var(--tone); padding-left: 14px; color: var(--text-body); font-size: 15px; }
+.topicTeaching { font-size: 16px; line-height: 1.9; color: var(--text-body); }
+.topicTeaching > p { margin-bottom: 16px; }
+.topicTeaching .readingSummary { font-size: 16px; padding: 12px 16px; margin: 0 0 18px; }
+.topicTeaching > strong { font-size: 15px; line-height: 1.8; display: block; color: var(--color-fd-foreground); font-weight: 500; }
+.classification { border-left: 2px solid var(--tone); padding-left: 14px; color: var(--text-body); font-size: 15.5px; line-height: 1.85; }
 .map[data-learning] .childCards { grid-template-columns: repeat(2,minmax(0,1fr)); }
 @media (min-width:768px) {
   .map[data-map=cognition] .childCards { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -271,8 +271,8 @@
 .map[data-learning] .childCard { min-height: 230px; }
 .map[data-learning] .childCardMeta,.map[data-learning] .childCardFooter { font-size: 13px; }
 .map[data-learning] .childCardSummary { font-size: 16px; line-height: 1.8; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.knowledgeStatus { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block: 0 16px; }
-.knowledgeStatus > span { display: inline-flex; align-items: center; gap: 6px; color: var(--text-body); font-size: 12px; line-height: 1.5; }
+.knowledgeStatus { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 0 22px; }
+.knowledgeStatus > span { display: inline-flex; align-items: center; gap: 7px; color: var(--text-body); font-size: 13px; line-height: 1.55; }
 .knowledgeStatus > span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .knowledgeStatus > [data-understanding="已初步理解"] { color: #86EFAC; }
 .knowledgeStatus > [data-understanding="待深入学习"] { color: #FDE047; }
@@ -282,48 +282,48 @@
 .knowledgeStatus > span[data-status=verification][data-verified=true] { color: #86EFAC; }
 .childCard .knowledgeStatus { margin-block: 6px 4px; }
 .childGoal { color: var(--color-fd-foreground); font-size: 14px; line-height: 1.8; margin-top: 12px; }
-.lesson { font-size: 15px; line-height: 1.82; color: var(--color-fd-foreground); }
-.lessonBody p + p { margin-top: 12px; }
-.lessonConfusions { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--color-fd-border); }
-.lesson h3,.lessonRelations h3,.lessonMore h3 { color: var(--color-fd-muted-foreground); font-weight: 550; font-size: 12px; letter-spacing: .04em; margin-bottom: 10px; }
-.lesson ul { list-style: disc; padding-left: 18px; }
-.lessonMore ol,.exampleContent ol { list-style: decimal; padding-left: 18px; }
-.lessonConfusions li { color: var(--text-body); font-size: 14px; line-height: 1.75; }
-.lessonConfusions li + li { margin-top: 8px; }
-.lessonExtras { margin-top: 22px; border-top: 1px solid var(--color-fd-border); }
-.lessonMore,.lessonSources { border-bottom: 1px solid var(--color-fd-border); padding: 12px 0; font-size: 14px; line-height: 1.75; }
-.lessonMore > summary,.lessonSources > summary { color: var(--text-body); font-size: 13px; font-weight: 500; }
-.lessonMore section { margin-top: 14px; }
-.lessonMore p { margin-top: 8px; font-size: 13px; color: var(--text-body); line-height: 1.75; }
-.exampleContent { margin-top: 10px; font-size: 13px; line-height: 1.75; color: var(--text-body); }
-.exampleContent strong { color: var(--tone); font-weight: 550; margin-right: 8px; font-size: 12px; }
-.exampleContent ol { margin: 10px 0; padding-left: 18px; }
-.exampleContent li + li { margin-top: 5px; }
-.exampleOutput { margin-top: 8px; color: var(--color-fd-foreground); }
-.lessonSources nav { margin-top: 8px; }
-.lessonSources nav a { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; color: var(--text-body); font-size: 13px; }
+.lesson { font-size: 16.5px; line-height: 1.95; letter-spacing: .01em; color: var(--color-fd-foreground); }
+.lessonBody p + p { margin-top: 18px; }
+.lessonConfusions { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--color-fd-border); }
+.lesson h3,.lessonRelations h3,.lessonMore h3 { color: var(--color-fd-muted-foreground); font-weight: 550; font-size: 13px; letter-spacing: .04em; margin-bottom: 14px; }
+.lesson ul { list-style: disc; padding-left: 20px; }
+.lessonMore ol,.exampleContent ol { list-style: decimal; padding-left: 20px; }
+.lessonConfusions li { color: var(--text-body); font-size: 15.5px; line-height: 1.9; }
+.lessonConfusions li + li { margin-top: 12px; }
+.lessonExtras { margin-top: 28px; border-top: 1px solid var(--color-fd-border); }
+.lessonMore,.lessonSources { border-bottom: 1px solid var(--color-fd-border); padding: 15px 0; font-size: 15px; line-height: 1.85; }
+.lessonMore > summary,.lessonSources > summary { color: var(--text-body); font-size: 14.5px; font-weight: 500; }
+.lessonMore section { margin-top: 16px; }
+.lessonMore p { margin-top: 10px; font-size: 14.5px; color: var(--text-body); line-height: 1.85; }
+.exampleContent { margin-top: 12px; font-size: 14.5px; line-height: 1.85; color: var(--text-body); }
+.exampleContent strong { color: var(--tone); font-weight: 550; margin-right: 8px; font-size: 13px; }
+.exampleContent ol { margin: 12px 0; padding-left: 20px; }
+.exampleContent li + li { margin-top: 8px; }
+.exampleOutput { margin-top: 10px; color: var(--color-fd-foreground); }
+.lessonSources nav { margin-top: 10px; }
+.lessonSources nav a { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; color: var(--text-body); font-size: 14px; }
 .lessonSources nav a:hover { color: var(--color-fd-foreground); }
-.lessonSources small { display: inline-flex; gap: 4px; align-items: center; flex-shrink: 0; font-size: 11px; color: var(--color-fd-muted-foreground); }
-.lessonFormula { font: 15px/1.7 ui-monospace,monospace; padding: 12px 14px; margin: 10px 0; background: var(--color-fd-background); border: 1px solid var(--color-fd-border); border-radius: var(--radius); overflow-x: auto; white-space: nowrap; }
-.lessonTable { width: 100%; overflow-x: auto; margin-top: 12px; }
-.lessonTable table { width: 100%; border-collapse: collapse; min-width: 360px; font-size: 13px; line-height: 1.65; }
-.lessonTable :is(th,td) { border: 1px solid var(--color-fd-border); padding: 8px 10px; text-align: left; vertical-align: top; }
-.lessonRelations { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--color-fd-border); }
+.lessonSources small { display: inline-flex; gap: 4px; align-items: center; flex-shrink: 0; font-size: 12px; color: var(--color-fd-muted-foreground); }
+.lessonFormula { font: 15.5px/1.75 ui-monospace,monospace; padding: 14px 16px; margin: 12px 0; background: var(--color-fd-background); border: 1px solid var(--color-fd-border); border-radius: var(--radius); overflow-x: auto; white-space: nowrap; }
+.lessonTable { width: 100%; overflow-x: auto; margin-top: 14px; }
+.lessonTable table { width: 100%; border-collapse: collapse; min-width: 360px; font-size: 14px; line-height: 1.75; }
+.lessonTable :is(th,td) { border: 1px solid var(--color-fd-border); padding: 10px 12px; text-align: left; vertical-align: top; }
+.lessonRelations { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--color-fd-border); }
 .lessonRelations h3 > span { color: var(--text-subtle); font-weight: 400; }
 .relationList { display: flex; flex-direction: column; }
-.relationRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 65%, transparent); transition: color .15s; }
+.relationRow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 65%, transparent); transition: color .15s; }
 .relationRow:last-child { border-bottom: 0; }
-.relationMain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.relationMain strong { font-size: 14px; font-weight: 500; color: var(--color-fd-foreground); line-height: 1.45; }
-.relationMain span { font-size: 12px; color: var(--color-fd-muted-foreground); line-height: 1.5; }
+.relationMain { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.relationMain strong { font-size: 15px; font-weight: 500; color: var(--color-fd-foreground); line-height: 1.5; }
+.relationMain span { font-size: 13.5px; color: var(--color-fd-muted-foreground); line-height: 1.6; }
 .relationRow:hover .relationMain strong { color: var(--tone); }
 .relationMeta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; color: var(--text-subtle); }
-.relationMeta em { font-style: normal; font-size: 11px; color: rgb(var(--map-rgb)); }
+.relationMeta em { font-style: normal; font-size: 12px; color: rgb(var(--map-rgb)); }
 .relationRow:hover .relationMeta { color: var(--tone); }
-.lessonNavigation { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--color-fd-border); padding: 12px 24px; background: var(--color-fd-card); flex-shrink: 0; font-size: 13px; color: var(--color-fd-muted-foreground); }
-.lessonNavigation button { display: flex; align-items: center; gap: 12px; color: var(--tone); min-height: 44px; font-size: 13px; }
+.lessonNavigation { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--color-fd-border); padding: 14px 26px; background: var(--color-fd-card); flex-shrink: 0; font-size: 13.5px; color: var(--color-fd-muted-foreground); }
+.lessonNavigation button { display: flex; align-items: center; gap: 12px; color: var(--tone); min-height: 44px; font-size: 13.5px; }
 .lessonNavigation button:last-child { text-align: right; }
-.lessonNavigation button small { display: block; color: var(--color-fd-foreground); font-size: 14px; line-height: 1.6; }
+.lessonNavigation button small { display: block; color: var(--color-fd-foreground); font-size: 14.5px; line-height: 1.6; }
 .lessonNavigation button:disabled { opacity: .35; cursor: default; }
 .graphTextList { padding: 14px 20px; border-top: 1px solid var(--color-fd-border); font-size: 14px; line-height: 1.8; }
 .graphTextList summary { color: var(--color-fd-foreground); }
