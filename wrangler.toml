@@ -3,3 +3,8 @@ main = "ai-proxy/cloudflare-worker.js"
 compatibility_date = "2025-04-01"
 # Preserve AI_ENABLED / ALLOWED_ORIGINS configured in Cloudflare Dashboard across Git deploys.
 keep_vars = true
+
+[[d1_databases]]
+binding = "FEEDBACK_DB"
+database_name = "three-maps-db"
+database_id = "4adc5ece-2255-4bf5-af13-b8c1b7c84f00"

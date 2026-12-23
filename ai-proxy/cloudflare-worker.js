@@ -1,12 +1,19 @@
-// Cloudflare Worker: DeepSeek proxy for Three Living Maps (三张活地图).
+// Cloudflare Worker: Unified backend for Three Living Maps (三张活地图).
+//   - GET  /, /status       : Service health & AI toggle status
+//   - POST /, /ask          : DeepSeek AI Q&A proxy (guarded by AI_ENABLED + DEEPSEEK_API_KEY)
+//   - GET  /feedback        : Public feedback list with filters & pagination (Cloudflare D1)
+//   - GET  /feedback/FB-... : Single public feedback detail (Cloudflare D1)
+//   - POST /feedback        : Submit public feedback with idempotency & rate limit (Cloudflare D1)
 //
-// Deploy by pasting this file directly into Cloudflare Dashboard -> Workers & Pages.
 // Configure Environment Variables / Secrets in Worker Settings:
 //   - DEEPSEEK_API_KEY (Secret)  : Your DeepSeek API Key (never committed to Git).
-//   - AI_ENABLED       (Variable): "true" to open Q&A; anything else (e.g. "false") closes it instantly.
+//   - AI_ENABLED       (Variable): "true" to open AI Q&A; anything else (e.g. "false") closes it instantly.
 //   - ALLOWED_ORIGINS  (Variable): Comma-separated origins, default allows GitHub Pages & localhost.
 //   - DEEPSEEK_MODEL   (Variable): Optional, default "deepseek-chat".
-//   - RATE_LIMIT_PER_MIN (Var)   : Optional, default "8" requests/min per IP.
+//   - RATE_LIMIT_PER_MIN (Var)   : Optional, default "8" AI requests/min per IP.
+//   - FEEDBACK_DB      (D1 Bind) : Cloudflare D1 database bound in wrangler.toml [[d1_databases]].
+
+import { handleFeedbackRequest, resetFeedbackRateLimiterForTests } from './feedback-d1.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://2008ccy.github.io',
@@ -30,6 +37,7 @@ const rateBuckets = new Map();
 
 export function resetRateLimiterForTests() {
   rateBuckets.clear();
+  resetFeedbackRateLimiterForTests();
 }
 
 function parseAllowedOrigins(env) {
@@ -193,17 +201,21 @@ export async function handleRequest(request, env = {}, deps = {}) {
     );
   }
 
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (pathname === '/feedback' || pathname.startsWith('/feedback/')) {
+    return handleFeedbackRequest(request, env, matchedOrigin, deps);
+  }
+
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(matchedOrigin) });
   }
 
-  const url = new URL(request.url);
-  const pathname = url.pathname.replace(/\/+$/, '') || '/';
-
   if (request.method === 'GET' && (pathname === '/' || pathname === '/status')) {
     const enabled = isServiceEnabled(env);
     return jsonResponse(
-      { enabled, model: enabled ? resolveModel(env) : null },
+      { enabled, model: enabled ? resolveModel(env) : null, feedback: Boolean(env?.FEEDBACK_DB) },
       200,
       matchedOrigin,
     );

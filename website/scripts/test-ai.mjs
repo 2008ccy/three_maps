@@ -1,12 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { load } from 'cheerio';
 import { buildAiCorpus, parseCitations, retrieveNodes } from '../src/lib/ai/corpus.ts';
 import { aiServiceConfig } from '../src/lib/ai/config.ts';
 import { AiClientError, askMapAi, buildProxyPayload, checkAiStatus } from '../src/lib/ai/client.ts';
 import { createInitialPets, resolveDropStack, stackHeadY, stepPets } from '../src/lib/ai/pet-physics.ts';
 import { handleRequest, resetRateLimiterForTests } from '../../ai-proxy/cloudflare-worker.js';
+import { createFeedbackClient } from '../src/lib/feedback-client.ts';
+
+function createMemoryD1() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync('../ai-proxy/d1-schema.sql', 'utf8'));
+  return {
+    sqlite,
+    prepare(sql) {
+      const stmt = sqlite.prepare(sql);
+      return {
+        bind(...params) {
+          return {
+            async first() {
+              return stmt.get(...params) ?? null;
+            },
+            async all() {
+              return { results: stmt.all(...params) };
+            },
+            async run() {
+              return { meta: stmt.run(...params) };
+            },
+          };
+        },
+      };
+    },
+  };
+}
 
 test('pure-cloud AI service config validates proxy URLs and defaults to disabled when unset', () => {
   assert.equal(aiServiceConfig(undefined).configured, false);
@@ -147,7 +175,7 @@ test('Cloudflare Worker enforces toggle switch, CORS allowlist, server-side Deep
     offEnv,
   );
   assert.equal(statusOff.status, 200);
-  assert.deepEqual(await statusOff.json(), { enabled: false, model: null });
+  assert.deepEqual(await statusOff.json(), { enabled: false, model: null, feedback: false });
 
   const askOff = await handleRequest(
     new Request('https://worker.test/ask', {
@@ -171,7 +199,7 @@ test('Cloudflare Worker enforces toggle switch, CORS allowlist, server-side Deep
     new Request('https://worker.test/status', { headers: { Origin: origin } }),
     { ...baseEnv, DEEPSEEK_API_KEY: '' },
   );
-  assert.deepEqual(await noKey.json(), { enabled: false, model: null });
+  assert.deepEqual(await noKey.json(), { enabled: false, model: null, feedback: false });
 
   // Enabled -> calls DeepSeek with server-side Bearer key and returns clean answer without leaking secret.
   let capturedInit;
@@ -213,6 +241,122 @@ test('Cloudflare Worker enforces toggle switch, CORS allowlist, server-side Deep
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get('Retry-After')) >= 1);
   assert.equal(upstreamCalls, 2);
+});
+
+test('Cloudflare Worker + D1 feedback backend enforces whitelist, idempotency, privacy, pagination, and rate limit', async () => {
+  resetRateLimiterForTests();
+  const origin = 'https://2008ccy.github.io';
+  const db = createMemoryD1();
+  const env = { ALLOWED_ORIGINS: origin, FEEDBACK_DB: db };
+
+  // Status reports feedback: true when D1 is bound.
+  const statusRes = await handleRequest(new Request('https://worker.test/status', { headers: { Origin: origin } }), env);
+  assert.deepEqual(await statusRes.json(), { enabled: false, model: null, feedback: true });
+
+  // OPTIONS preflight allows Idempotency-Key & exposes Retry-After.
+  const preflight = await handleRequest(
+    new Request('https://worker.test/feedback', { method: 'OPTIONS', headers: { Origin: origin } }),
+    env,
+  );
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('Access-Control-Allow-Headers') ?? '', /Idempotency-Key/);
+  assert.equal(preflight.headers.get('Access-Control-Expose-Headers'), 'Retry-After');
+
+  // Wire website's real createFeedbackClient directly to the Worker!
+  let nowMs = Date.parse('2026-12-23T10:00:00.000Z');
+  const client = createFeedbackClient(
+    { configured: true, baseUrl: 'https://worker.test', message: '' },
+    async (url, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set('Origin', origin);
+      headers.set('CF-Connecting-IP', '9.8.7.6');
+      return handleRequest(new Request(url, { ...init, headers }), env, { now: () => nowMs });
+    },
+  );
+
+  // Submit valid feedback -> 201 and readable via list + detail.
+  const key1 = '11111111-1111-4111-8111-111111111111';
+  const input1 = { target: { mapId: 'domain', nodeId: 'rag' }, type: '内容错误', content: 'Cloudflare D1 集成测试反馈内容。', nickname: '测试同学' };
+  const created = await client.submitFeedback(input1, key1);
+  assert.match(created.id, /^FB-/);
+  assert.equal(created.status, '待核实');
+  assert.equal((await client.getFeedback(created.id)).content, input1.content);
+
+  // Idempotent replay returns same record without creating duplicate.
+  const replayed = await client.submitFeedback(input1, key1);
+  assert.equal(replayed.id, created.id);
+  assert.equal((await client.listFeedback()).items.length, 1);
+
+  // Same key with different payload -> 409 conflict.
+  await assert.rejects(
+    client.submitFeedback({ ...input1, content: '同幂等键不同内容应当冲突返回409。' }, key1),
+    { status: 409 },
+  );
+
+  // Admin edits status/reply/internal_notes in D1: public fields appear, internal_notes stays private.
+  db.sqlite
+    .prepare("UPDATE feedback SET status = '已完成', reply = '已修正', release_version = 'v2.2', internal_notes = 'secret note' WHERE id = ?")
+    .run(created.id);
+  const updated = await client.getFeedback(created.id);
+  assert.equal(updated.status, '已完成');
+  assert.equal(updated.reply, '已修正');
+  assert.equal(updated.releaseVersion, 'v2.2');
+  assert.equal('internal_notes' in updated, false);
+
+  // Hiding record (is_public = 0) removes it from list & detail.
+  db.sqlite.prepare('UPDATE feedback SET is_public = 0 WHERE id = ?').run(created.id);
+  await assert.rejects(client.getFeedback(created.id), { status: 404 });
+  assert.equal((await client.listFeedback()).items.length, 0);
+
+  // Visitor cannot DELETE or inject admin fields or retired nodes.
+  const delRes = await handleRequest(
+    new Request(`https://worker.test/feedback/${created.id}`, { method: 'DELETE', headers: { Origin: origin } }),
+    env,
+  );
+  assert.equal(delRes.status, 405);
+
+  const badTarget = await handleRequest(
+    new Request('https://worker.test/feedback', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'Idempotency-Key': '22222222-2222-4222-8222-222222222222' },
+      body: JSON.stringify({ target: { mapId: 'domain', nodeId: 'nonexistent-node' }, type: '内容错误', content: '无效节点应被服务端拒绝。' }),
+    }),
+    env,
+  );
+  assert.equal(badTarget.status, 400);
+
+  // Rate limit: 5 new submissions per minute allowed (key1 already used 1 slot), 6th hits 429.
+  for (let i = 2; i <= 5; i++) {
+    nowMs += 1000;
+    await client.submitFeedback(
+      { target: { mapId: 'cognition' }, type: '使用体验', content: `第 ${i} 条有效测试反馈记录。` },
+      `${String(i).repeat(8)}-1111-4111-8111-111111111111`,
+    );
+  }
+  await assert.rejects(
+    client.submitFeedback(
+      { target: { mapId: 'cognition' }, type: '使用体验', content: '第六条在同一分钟内应被限流。' },
+      '66666666-1111-4111-8111-111111111111',
+    ),
+    (err) => err.status === 429 && err.retryAfter >= 1,
+  );
+
+  // Keyset pagination works across 21+ records.
+  for (let i = 1; i <= 21; i++) {
+    nowMs += 1000;
+    const id = `FB-${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`;
+    db.sqlite
+      .prepare(
+        "INSERT INTO feedback (id, map_id, node_id, type, content, created_at, status, is_public) VALUES (?, 'ecosystem', NULL, '其他建议', ?, ?, '待核实', 1)",
+      )
+      .run(id, `分页测试反馈第 ${i} 条内容。`, new Date(nowMs).toISOString());
+  }
+  const page1 = await client.listFeedback({ map: 'ecosystem' });
+  assert.equal(page1.items.length, 20);
+  assert.ok(page1.nextCursor);
+  const page2 = await client.listFeedback({ map: 'ecosystem', cursor: page1.nextCursor });
+  assert.equal(page2.items.length, 1);
+  assert.equal(page2.nextCursor, null);
 });
 
 test('exported pages include the desktop pet AI triggers outside the hero section without API key inputs', () => {

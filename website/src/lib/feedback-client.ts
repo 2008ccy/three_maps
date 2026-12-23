@@ -18,13 +18,14 @@ export function feedbackServiceConfig(value: string | undefined, verified: strin
     return { configured: true, baseUrl: url.toString().replace(/\/$/, ''), message: '' };
   } catch { return { configured: false, baseUrl: '', message: '共享反馈服务配置无效，暂时无法提交或读取反馈。' }; }
 }
-// 传输层二选一：优先使用 WorkBuddy 云数据库（当前接入方式）；未配置时退回
-// 原有的自建 HTTP 接口配置，两者都未配置则整体关闭，绝不发请求。
+// 传输层优先使用自建/Cloudflare Worker HTTP 接口；未配置时再回退到旧 WorkBuddy 配置。
+const httpService = feedbackServiceConfig(process.env.NEXT_PUBLIC_FEEDBACK_API_BASE_URL, process.env.NEXT_PUBLIC_FEEDBACK_SERVICE_VERIFIED);
 const cloudService = cloudFeedbackConfig();
-export const feedbackService: FeedbackService = cloudService.configured
-  ? cloudService
-  : feedbackServiceConfig(process.env.NEXT_PUBLIC_FEEDBACK_API_BASE_URL, process.env.NEXT_PUBLIC_FEEDBACK_SERVICE_VERIFIED);
-export const { listFeedback, getFeedback, submitFeedback } = createFeedbackClient(feedbackService, cloudService.configured ? createCloudFeedbackFetcher() : undefined);
+export const feedbackService: FeedbackService = httpService.configured ? httpService : cloudService;
+export const { listFeedback, getFeedback, submitFeedback } = createFeedbackClient(
+  feedbackService,
+  !httpService.configured && cloudService.configured ? createCloudFeedbackFetcher() : undefined,
+);
 
 export function createFeedbackClient(config = feedbackService, fetcher: typeof fetch = globalThis.fetch, timeoutMs = 12000) {
 async function request<T>(path: string, schema: z.ZodType<T>, options: RequestInit = {}, signal?: AbortSignal): Promise<T> {
