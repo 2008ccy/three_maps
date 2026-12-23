@@ -1,4 +1,4 @@
-name = "three-maps-ai"
+name = "three-maps"
 main = "cloudflare-worker.js"
 compatibility_date = "2025-04-01"
 # Preserve AI_ENABLED / ALLOWED_ORIGINS configured in Cloudflare Dashboard across Git deploys.
