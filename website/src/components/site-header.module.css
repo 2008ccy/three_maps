@@ -9,10 +9,10 @@
 .links a:hover,.links a[aria-current=page] { color: var(--color-fd-primary); }
 .links a[aria-current=page]::after { content: ''; position: absolute; bottom: -12px; inset-inline: 0; height: 2px; background: currentColor; }
 .actions { margin-left: auto; gap: 5px; }
-.actions > button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; border-radius: 7px; cursor: pointer; }
+.actions > button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; border-radius: var(--radius); cursor: pointer; }
 .actions > button:hover { background: var(--color-fd-muted); }
 .search { gap: 10px; }
-.search kbd { border: 1px solid var(--color-fd-border); border-radius: 3px; font-size: 11px; color: var(--text-subtle); padding: 0 5px; }
+.search kbd { display: none; }
 .actions .menu { display: none; }
 @media (max-width:1020px) { .inner { width: calc(100% - 40px); gap: 20px; } }
 @media (max-width:860px) { .note { display: none; } }

@@ -15,8 +15,8 @@ export default function HomePage() {
       <ParticleSurface />
       <div className={styles.copy} data-home-core>
         <p className={styles.eyebrow}>模型构建 / 学习地图</p>
-        <h1 id="home-title">从预训练模型，<br />走向有依据的回答。</h1>
-        <p className={styles.description}>一个课程答疑助手怎样构建？沿着三张相互关联的地图，<br className={styles.desktopBreak} />找到答案与下一步。</p>
+        <h1 id="home-title">三张地图，看懂一个<br />课程答疑助手怎样做出来</h1>
+        <p className={styles.description}>围绕语言模型的数据、微调、评测与部署，<br className={styles.desktopBreak} />从知识、协作与判断三个角度展开整理。</p>
       </div>
     </section>
     <nav className={styles.mapGrid} aria-label="探索三张地图">
@@ -29,7 +29,7 @@ export default function HomePage() {
     </nav>
     <TaskAtlas {...taskAtlas()} />
     <footer className={styles.footer}>
-      <p>持续更新，保留依据。</p>
+      <p>模型构建课程作业 · 更新于 2026-12-23</p>
       <nav aria-label="网站更新与反馈"><Link href="/docs/project/updates">更新记录 <ArrowUpRight size={14} aria-hidden="true" /></Link><Link href="/feedback">反馈 <ArrowUpRight size={14} aria-hidden="true" /></Link></nav>
     </footer>
   </HomeExperience>;

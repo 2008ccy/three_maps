@@ -63,9 +63,10 @@ void main() {
   float b2 = exp(-0.5 * pow((p.y - c2) / 118.0, 2.0));
   vec3 tint = (b0 * vec3(0.941, 0.635, 0.690) + b1 * vec3(0.416, 0.847, 0.733) + b2 * vec3(0.812, 0.663, 0.988)) / (b0 + b1 + b2 + 1e-5);
   float lum = dot(pixel.rgb, vec3(0.299, 0.587, 0.114));
-  float tintMix = smoothstep(0.05, 0.28, lum) * (1.0 - smoothstep(0.76, 0.98, lum)) * 0.72 * (1.0 - labels);
-  vec3 color = mix(pixel.rgb, clamp(lum * tint * 1.42, 0.0, 1.0), tintMix);
-  gl_FragColor = vec4(color, alpha * pixel.a);
+  float tintMix = smoothstep(0.03, 0.24, lum) * (1.0 - smoothstep(0.76, 0.98, lum)) * 0.72 * (1.0 - labels);
+  vec3 color = mix(pixel.rgb, clamp(lum * tint * 1.46, 0.0, 1.0), tintMix) * alpha;
+  float outAlpha = clamp(max(pixel.a * alpha, max(color.r, max(color.g, color.b))), 0.0, 1.0);
+  gl_FragColor = vec4(color, outAlpha);
 }`;
 
 /** Preserve the selected artwork's point-cloud depth; animate its local currents on a small mesh. */
@@ -77,7 +78,7 @@ export function ParticleSurface() {
     const element = canvas.current, wrapper = host.current;
     if (!element || !wrapper) return;
     let gl: WebGLRenderingContext | null;
-    try { gl = element.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true }); } catch { return; }
+    try { gl = element.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true }); } catch { return; }
     if (!gl) return;
     const gpu = gl;
     const shaders: WebGLShader[] = [], buffers: WebGLBuffer[] = [];
@@ -197,6 +198,7 @@ export function ParticleSurface() {
           context.drawImage(image, x, y, width, height, x, y, width, height);
         }
         gpu.bindTexture(gpu.TEXTURE_2D,texture);
+        gpu.pixelStorei(gpu.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
         gpu.texImage2D(gpu.TEXTURE_2D,0,gpu.RGBA,gpu.RGBA,gpu.UNSIGNED_BYTE,textureSource);
         loaded = true; resize(); wrapper.dataset.ready = 'true';
       } catch { wrapper.dataset.ready = 'false'; }
