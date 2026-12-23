@@ -3,21 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, RotateCcw, Send, Settings2, Square, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, RefreshCw, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
 import { withBasePath } from '@/lib/shared';
 import { mapLabels, type MapKey } from '@/lib/map-labels';
-import {
-  AI_PRESETS,
-  DEFAULT_AI_CONFIG,
-  clearSessionAiConfig,
-  loadSessionAiConfig,
-  presetById,
-  saveSessionAiConfig,
-  type AiConfig,
-  type AiPresetId,
-} from '@/lib/ai/config';
+import { aiService } from '@/lib/ai/config';
 import { parseCitations, retrieveNodes, type AiCorpus, type AiCorpusNode } from '@/lib/ai/corpus';
-import { askMapAi, type ChatMessage } from '@/lib/ai/client';
+import { AiClientError, askMapAi, checkAiStatus, type ChatMessage } from '@/lib/ai/client';
 import { DesktopPets } from './desktop-pets';
 import styles from './map-assistant.module.css';
 
@@ -25,6 +16,8 @@ type UiMessage = ChatMessage & {
   id: string;
   references?: AiCorpusNode[];
 };
+
+type ServiceState = 'idle' | 'checking' | 'online' | 'disabled' | 'error';
 
 const STARTERS = [
   'RAG 和监督微调（SFT）在课程答疑助手里各解决什么问题？',
@@ -50,10 +43,10 @@ export function MapAssistant() {
   const currentMap = detectMapFromPath(pathname);
 
   const [open, setOpen] = useState(false);
-  const [showConfig, setShowConfig] = useState(false);
-  const [showKey, setShowKey] = useState(false);
-  const [config, setConfig] = useState<AiConfig>(() => ({ ...DEFAULT_AI_CONFIG }));
-  const [draft, setDraft] = useState<AiConfig>(() => ({ ...DEFAULT_AI_CONFIG }));
+  const [serviceState, setServiceState] = useState<ServiceState>(
+    aiService.configured ? 'idle' : 'disabled',
+  );
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [corpus, setCorpus] = useState<AiCorpusNode[] | null>(null);
   const [currentNodeId, setCurrentNodeId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -63,13 +56,8 @@ export function MapAssistant() {
   const [recallCount, setRecallCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const statusAbortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const saved = loadSessionAiConfig();
-    setConfig(saved);
-    setDraft(saved);
-  }, []);
 
   useEffect(() => {
     const syncHash = () => setCurrentNodeId(readHashNodeId());
@@ -92,6 +80,38 @@ export function MapAssistant() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, loading, error]);
 
+  const refreshStatus = useCallback(async () => {
+    if (!aiService.configured) {
+      setServiceState('disabled');
+      setStatusError(null);
+      return;
+    }
+    statusAbortRef.current?.abort();
+    const controller = new AbortController();
+    statusAbortRef.current = controller;
+    setServiceState('checking');
+    setStatusError(null);
+    try {
+      const status = await checkAiStatus(aiService, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setServiceState(status.enabled ? 'online' : 'disabled');
+    } catch (err) {
+      if (err instanceof AiClientError && err.code === 'ABORTED') return;
+      setServiceState('error');
+      setStatusError(err instanceof Error ? err.message : '暂时无法连接问答服务，请稍后重试。');
+    } finally {
+      if (statusAbortRef.current === controller) statusAbortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      statusAbortRef.current?.abort();
+      return;
+    }
+    void refreshStatus();
+  }, [open, refreshStatus]);
+
   const loadCorpus = useCallback(async (): Promise<AiCorpusNode[]> => {
     if (corpus) return corpus;
     const res = await fetch(withBasePath('/api/ai-corpus.json'));
@@ -103,12 +123,12 @@ export function MapAssistant() {
   }, [corpus]);
 
   useEffect(() => {
-    if (open && !corpus) {
+    if (open && serviceState === 'online' && !corpus) {
       loadCorpus().catch(() => {
         // Retry lazily when the user sends a question.
       });
     }
-  }, [open, corpus, loadCorpus]);
+  }, [open, serviceState, corpus, loadCorpus]);
 
   const currentNode = useMemo(
     () => (currentNodeId && corpus ? corpus.find((node) => node.id === currentNodeId) ?? null : null),
@@ -122,41 +142,7 @@ export function MapAssistant() {
     return undefined;
   }, [currentMap, currentNode]);
 
-  const hasKey = config.apiKey.trim().length > 0;
-
-  function handlePresetChange(presetId: AiPresetId) {
-    const preset = presetById(presetId);
-    setDraft((prev) => ({
-      ...prev,
-      preset: preset.id,
-      protocol: preset.protocol,
-      baseUrl: preset.baseUrl,
-      model: preset.model,
-    }));
-  }
-
-  function handleSaveConfig(event: React.FormEvent) {
-    event.preventDefault();
-    const next: AiConfig = {
-      ...draft,
-      apiKey: draft.apiKey.trim(),
-      baseUrl: draft.baseUrl.trim(),
-      model: draft.model.trim(),
-    };
-    setConfig(next);
-    setDraft(next);
-    saveSessionAiConfig(next);
-    setError(null);
-    setShowConfig(false);
-  }
-
-  function handleClearConfig() {
-    clearSessionAiConfig();
-    const fresh = { ...DEFAULT_AI_CONFIG };
-    setConfig(fresh);
-    setDraft(fresh);
-    setError(null);
-  }
+  const isOnline = serviceState === 'online';
 
   function stopRequest() {
     abortRef.current?.abort();
@@ -166,13 +152,7 @@ export function MapAssistant() {
 
   async function sendQuestion(rawQuestion: string) {
     const question = rawQuestion.trim();
-    if (!question || loading) return;
-
-    if (!config.apiKey.trim()) {
-      setShowConfig(true);
-      setError('API Key 当前为空，请先在上方「接口配置」中填入你的 API Key。');
-      return;
-    }
+    if (!question || loading || !isOnline) return;
 
     setError(null);
     setInput('');
@@ -188,7 +168,7 @@ export function MapAssistant() {
       const nodes = await loadCorpus();
       const matched = retrieveNodes(nodes, question, { currentMap, currentNodeId, limit: 5 });
       const answer = await askMapAi(
-        config,
+        aiService,
         nextHistory.map(({ role, content }) => ({ role, content })),
         matched,
         { currentLocation: currentLocationLabel, signal: controller.signal },
@@ -197,7 +177,12 @@ export function MapAssistant() {
       const refs = cited.length > 0 ? cited : matched.slice(0, 3);
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', content: answer, references: refs }]);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (err instanceof AiClientError && err.code === 'ABORTED') return;
+      if (err instanceof AiClientError && (err.code === 'AI_DISABLED' || err.code === 'NOT_CONFIGURED')) {
+        setServiceState('disabled');
+        setError(null);
+        return;
+      }
       setError(err instanceof Error ? err.message : '问答请求失败，请稍后重试。');
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -217,7 +202,14 @@ export function MapAssistant() {
     }
   }
 
-  const activePreset = presetById(draft.preset);
+  const badgeLabel =
+    serviceState === 'online'
+      ? '在线'
+      : serviceState === 'checking'
+        ? '连接中…'
+        : serviceState === 'error'
+          ? '连接异常'
+          : '当前未开放';
 
   return (
     <div className={styles.root} data-map={currentMap ?? undefined}>
@@ -226,8 +218,8 @@ export function MapAssistant() {
           <header className={styles.header}>
             <div className={styles.heading}>
               <h2>地图问答</h2>
-              <span className={styles.badge} data-ready={hasKey || undefined}>
-                {hasKey ? config.model : '未填 API Key'}
+              <span className={styles.badge} data-ready={isOnline || undefined}>
+                {badgeLabel}
               </span>
             </div>
             <div className={styles.headerActions}>
@@ -239,15 +231,6 @@ export function MapAssistant() {
                 title="召回桌宠"
               >
                 <RotateCcw size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={styles.textBtn}
-                aria-pressed={showConfig}
-                onClick={() => setShowConfig((v) => !v)}
-              >
-                <Settings2 size={13} aria-hidden="true" />
-                配置
               </button>
               {messages.length > 0 && (
                 <button
@@ -276,92 +259,35 @@ export function MapAssistant() {
             </div>
           </header>
 
-          {currentLocationLabel && (
+          {currentLocationLabel && isOnline && (
             <div className={styles.contextBar}>当前参考：{currentLocationLabel}</div>
           )}
 
-          {showConfig && (
-            <form className={styles.config} onSubmit={handleSaveConfig}>
-              <label>
-                服务商预设
-                <select
-                  value={draft.preset}
-                  onChange={(event) => handlePresetChange(event.target.value as AiPresetId)}
-                >
-                  {AI_PRESETS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                API Key
-                <div className={styles.keyField}>
-                  <input
-                    type={showKey ? 'text' : 'password'}
-                    value={draft.apiKey}
-                    onChange={(event) => setDraft((prev) => ({ ...prev, apiKey: event.target.value }))}
-                    placeholder="暂未填写，粘贴你的 API Key"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                  <button type="button" className={styles.keyToggle} onClick={() => setShowKey((v) => !v)}>
-                    {showKey ? '隐藏' : '显示'}
-                  </button>
-                </div>
-              </label>
-
-              <div className={styles.configRow}>
-                <label>
-                  接口地址（Base URL）
-                  <input
-                    type="url"
-                    value={draft.baseUrl}
-                    onChange={(event) => setDraft((prev) => ({ ...prev, baseUrl: event.target.value }))}
-                    placeholder="https://..."
-                    spellCheck={false}
-                  />
-                </label>
-                <label>
-                  模型名称
-                  <input
-                    type="text"
-                    value={draft.model}
-                    onChange={(event) => setDraft((prev) => ({ ...prev, model: event.target.value }))}
-                    placeholder="例如 deepseek-chat"
-                    spellCheck={false}
-                  />
-                </label>
-              </div>
-
-              <p className={styles.configHint}>
-                {activePreset.hint} API Key 仅保存在当前标签页会话（sessionStorage），关闭页面即清除，不会写入仓库。
-              </p>
-
-              <div className={styles.configActions}>
-                <button type="button" className={styles.secondaryBtn} onClick={handleClearConfig}>
-                  清除配置
-                </button>
-                <button type="submit" className={styles.primaryBtn}>
-                  保存配置
-                </button>
-              </div>
-            </form>
-          )}
-
           <div ref={listRef} className={styles.messages}>
-            {messages.length === 0 ? (
-              <div className={styles.welcome}>
-                {!hasKey && !showConfig && (
-                  <div className={styles.notice}>
-                    API Key 当前留空，提问前请先临时填入。
-                    <button type="button" onClick={() => setShowConfig(true)}>
-                      填写 API Key
-                    </button>
-                  </div>
+            {serviceState === 'checking' ? (
+              <div className={styles.statusBox}>
+                <p>正在检查问答服务状态…</p>
+              </div>
+            ) : serviceState === 'disabled' ? (
+              <div className={styles.statusBox}>
+                <p>AI 问答当前未开放。</p>
+                {aiService.configured && (
+                  <button type="button" className={styles.retryBtn} onClick={() => void refreshStatus()}>
+                    <RefreshCw size={12} aria-hidden="true" />
+                    重新检查
+                  </button>
                 )}
+              </div>
+            ) : serviceState === 'error' ? (
+              <div className={styles.statusBox}>
+                <p>{statusError ?? '暂时无法连接问答服务，请稍后重试。'}</p>
+                <button type="button" className={styles.retryBtn} onClick={() => void refreshStatus()}>
+                  <RefreshCw size={12} aria-hidden="true" />
+                  重试
+                </button>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className={styles.welcome}>
                 <div className={styles.starters}>
                   <small>可以这样问</small>
                   {STARTERS.map((q) => (
@@ -427,35 +353,37 @@ export function MapAssistant() {
             {error && <div className={styles.error}>{error}</div>}
           </div>
 
-          <form className={styles.composer} onSubmit={handleSubmit}>
-            <textarea
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={handleComposerKeyDown}
-              placeholder={hasKey ? '输入地图相关问题…' : '请先在上方填入 API Key…'}
-              maxLength={500}
-              rows={1}
-              aria-label="输入问题"
-            />
-            {loading ? (
-              <button type="button" className={styles.sendBtn} onClick={stopRequest}>
-                <Square size={12} aria-hidden="true" />
-                停止
-              </button>
-            ) : (
-              <button type="submit" className={styles.sendBtn} disabled={!input.trim()}>
-                <Send size={12} aria-hidden="true" />
-                发送
-              </button>
-            )}
-          </form>
+          {isOnline && (
+            <form className={styles.composer} onSubmit={handleSubmit}>
+              <textarea
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={handleComposerKeyDown}
+                placeholder="输入地图相关问题…"
+                maxLength={500}
+                rows={1}
+                aria-label="输入问题"
+              />
+              {loading ? (
+                <button type="button" className={styles.sendBtn} onClick={stopRequest}>
+                  <Square size={12} aria-hidden="true" />
+                  停止
+                </button>
+              ) : (
+                <button type="submit" className={styles.sendBtn} disabled={!input.trim()}>
+                  <Send size={12} aria-hidden="true" />
+                  发送
+                </button>
+              )}
+            </form>
+          )}
         </section>
       )}
 
       <DesktopPets
         pathname={pathname}
         open={open}
-        configured={hasKey}
+        configured={isOnline}
         thinking={loading}
         recallCount={recallCount}
         onToggleOpen={() => setOpen((v) => !v)}

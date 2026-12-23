@@ -3,25 +3,25 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { load } from 'cheerio';
 import { buildAiCorpus, parseCitations, retrieveNodes } from '../src/lib/ai/corpus.ts';
-import { DEFAULT_AI_CONFIG, loadSessionAiConfig, saveSessionAiConfig, clearSessionAiConfig, presetById } from '../src/lib/ai/config.ts';
-import { askMapAi, buildChatRequest, extractAnswerText } from '../src/lib/ai/client.ts';
+import { aiServiceConfig } from '../src/lib/ai/config.ts';
+import { AiClientError, askMapAi, buildProxyPayload, checkAiStatus } from '../src/lib/ai/client.ts';
 import { createInitialPets, resolveDropStack, stackHeadY, stepPets } from '../src/lib/ai/pet-physics.ts';
+import { handleRequest, resetRateLimiterForTests } from '../../ai-proxy/cloudflare-worker.js';
 
-test('default AI configuration leaves API key blank and persists safely in session storage', () => {
-  assert.equal(DEFAULT_AI_CONFIG.apiKey, '');
-  const map = new Map();
-  const storage = {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => map.set(key, value),
-    removeItem: (key) => map.delete(key),
-  };
-  assert.equal(loadSessionAiConfig(storage).apiKey, '');
-  saveSessionAiConfig({ ...DEFAULT_AI_CONFIG, preset: 'gemini', protocol: 'gemini', apiKey: 'demo-key', baseUrl: presetById('gemini').baseUrl, model: 'gemini-2.5-flash' }, storage);
-  const loaded = loadSessionAiConfig(storage);
-  assert.equal(loaded.apiKey, 'demo-key');
-  assert.equal(loaded.protocol, 'gemini');
-  clearSessionAiConfig(storage);
-  assert.equal(loadSessionAiConfig(storage).apiKey, '');
+test('pure-cloud AI service config validates proxy URLs and defaults to disabled when unset', () => {
+  assert.equal(aiServiceConfig(undefined).configured, false);
+  assert.equal(aiServiceConfig('').configured, false);
+  assert.equal(aiServiceConfig('http://evil.example.com').configured, false);
+  assert.equal(aiServiceConfig('https://user:pass@worker.example.dev').configured, false);
+  assert.equal(aiServiceConfig('https://worker.example.dev/?key=secret').configured, false);
+
+  const prod = aiServiceConfig('https://three-maps-ai.example.workers.dev/');
+  assert.equal(prod.configured, true);
+  assert.equal(prod.baseUrl, 'https://three-maps-ai.example.workers.dev');
+
+  const local = aiServiceConfig('http://127.0.0.1:8787/');
+  assert.equal(local.configured, true);
+  assert.equal(local.baseUrl, 'http://127.0.0.1:8787');
 });
 
 test('AI corpus covers all active nodes and static export emits out/api/ai-corpus.json', () => {
@@ -56,50 +56,173 @@ test('citation parser resolves valid node tokens and leaves unknown ids as plain
   assert.ok(parsed.segments.some((seg) => seg.type === 'text' && seg.value.includes('[[node:does-not-exist]]')));
 });
 
-test('chat client blocks blank API keys and formats both OpenAI-compatible and Gemini requests', async () => {
+test('pure-cloud AI client checks status, sends proxy requests, and handles disabled / rate-limit errors', async () => {
   const { nodes } = buildAiCorpus();
   const context = retrieveNodes(nodes, 'RAG', { limit: 2 });
+  const disabledService = aiServiceConfig(undefined);
+  const liveService = aiServiceConfig('https://three-maps-ai.example.workers.dev');
 
-  assert.throws(() => buildChatRequest(DEFAULT_AI_CONFIG, [{ role: 'user', content: '什么是 RAG？' }], context), /API Key/);
-
-  const openaiReq = buildChatRequest(
-    { ...DEFAULT_AI_CONFIG, apiKey: 'sk-demo', baseUrl: 'https://api.deepseek.com/v1/', model: 'deepseek-chat' },
-    [{ role: 'user', content: '什么是 RAG？' }],
-    context,
+  assert.deepEqual(await checkAiStatus(disabledService), { enabled: false, model: null });
+  await assert.rejects(
+    () => askMapAi(disabledService, [{ role: 'user', content: '什么是 RAG？' }], context),
+    (err) => err instanceof AiClientError && err.code === 'NOT_CONFIGURED',
   );
-  assert.equal(openaiReq.url, 'https://api.deepseek.com/v1/chat/completions');
-  assert.equal(openaiReq.headers.Authorization, 'Bearer sk-demo');
-  assert.equal(extractAnswerText('openai', { choices: [{ message: { content: '参考 [[node:rag]]。' } }] }), '参考 [[node:rag]]。');
 
-  const geminiReq = buildChatRequest(
-    { preset: 'gemini', protocol: 'gemini', apiKey: 'AIza-demo', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash' },
-    [{ role: 'user', content: '什么是 RAG？' }],
-    context,
-  );
-  assert.equal(geminiReq.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
-  assert.equal(geminiReq.headers['x-goog-api-key'], 'AIza-demo');
-  assert.equal(extractAnswerText('gemini', { candidates: [{ content: { parts: [{ text: '见 [[node:rag]]。' }] } }] }), '见 [[node:rag]]。');
+  const payload = buildProxyPayload([{ role: 'user', content: '什么是 RAG？' }], context, '领域地图 · RAG');
+  assert.equal(payload.messages.length, 1);
+  assert.equal(payload.contextNodes.length, 2);
+  assert.equal(payload.currentLocation, '领域地图 · RAG');
 
-  const mockAnswer = await askMapAi(
-    { ...DEFAULT_AI_CONFIG, apiKey: 'sk-demo' },
+  const statusRes = await checkAiStatus(liveService, {
+    fetcher: async (url) => {
+      assert.equal(url, 'https://three-maps-ai.example.workers.dev/status');
+      return new Response(JSON.stringify({ enabled: true, model: 'deepseek-chat' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+  assert.deepEqual(statusRes, { enabled: true, model: 'deepseek-chat' });
+
+  const answer = await askMapAi(
+    liveService,
     [{ role: 'user', content: '什么是 RAG？' }],
     context,
     {
-      fetcher: async () => new Response(JSON.stringify({ choices: [{ message: { content: '先检索再生成，见 [[node:rag]]。' } }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      fetcher: async (url, init) => {
+        assert.equal(url, 'https://three-maps-ai.example.workers.dev/ask');
+        assert.equal(init?.method, 'POST');
+        return new Response(JSON.stringify({ answer: '先检索再生成，见 [[node:rag]]。', model: 'deepseek-chat' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
     },
   );
-  assert.equal(mockAnswer, '先检索再生成，见 [[node:rag]]。');
+  assert.equal(answer, '先检索再生成，见 [[node:rag]]。');
+
+  await assert.rejects(
+    () =>
+      askMapAi(liveService, [{ role: 'user', content: '什么是 RAG？' }], context, {
+        fetcher: async () =>
+          new Response(JSON.stringify({ error: { code: 'AI_DISABLED', message: 'AI 问答当前未开放。' } }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      }),
+    (err) => err instanceof AiClientError && err.code === 'AI_DISABLED',
+  );
 });
 
-test('exported pages include the desktop pet AI triggers outside the hero section', () => {
+test('Cloudflare Worker enforces toggle switch, CORS allowlist, server-side DeepSeek auth, and rate limit', async () => {
+  resetRateLimiterForTests();
+  const origin = 'https://2008ccy.github.io';
+  const baseEnv = {
+    DEEPSEEK_API_KEY: 'sk-test-secret-never-leak',
+    AI_ENABLED: 'true',
+    ALLOWED_ORIGINS: origin,
+    RATE_LIMIT_PER_MIN: '2',
+  };
+
+  // Disallowed origin rejected with 403.
+  const badOrigin = await handleRequest(
+    new Request('https://worker.test/status', { headers: { Origin: 'https://evil.example' } }),
+    baseEnv,
+  );
+  assert.equal(badOrigin.status, 403);
+
+  // OPTIONS preflight succeeds for allowed origin.
+  const preflight = await handleRequest(
+    new Request('https://worker.test/ask', { method: 'OPTIONS', headers: { Origin: origin } }),
+    baseEnv,
+  );
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin);
+
+  // Toggle OFF -> /status reports disabled and /ask fails closed with 503 without touching upstream.
+  let upstreamCalls = 0;
+  const offEnv = { ...baseEnv, AI_ENABLED: 'false' };
+  const statusOff = await handleRequest(
+    new Request('https://worker.test/status', { headers: { Origin: origin } }),
+    offEnv,
+  );
+  assert.equal(statusOff.status, 200);
+  assert.deepEqual(await statusOff.json(), { enabled: false, model: null });
+
+  const askOff = await handleRequest(
+    new Request('https://worker.test/ask', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: '什么是 RAG？' }] }),
+    }),
+    offEnv,
+    {
+      fetch: async () => {
+        upstreamCalls++;
+        throw new Error('should not call upstream when disabled');
+      },
+    },
+  );
+  assert.equal(askOff.status, 503);
+  assert.equal(upstreamCalls, 0);
+
+  // Missing key -> disabled even if AI_ENABLED=true.
+  const noKey = await handleRequest(
+    new Request('https://worker.test/status', { headers: { Origin: origin } }),
+    { ...baseEnv, DEEPSEEK_API_KEY: '' },
+  );
+  assert.deepEqual(await noKey.json(), { enabled: false, model: null });
+
+  // Enabled -> calls DeepSeek with server-side Bearer key and returns clean answer without leaking secret.
+  let capturedInit;
+  const mockFetch = async (url, init) => {
+    upstreamCalls++;
+    assert.equal(url, 'https://api.deepseek.com/v1/chat/completions');
+    capturedInit = init;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: 'RAG 先检索再生成 [[node:rag]]。' } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  const makeAsk = (ip = '1.2.3.4') =>
+    new Request('https://worker.test/ask', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: '什么是 RAG？' }],
+        contextNodes: [{ id: 'rag', mapTitle: '领域地图', title: 'RAG', path: ['系统'], text: '检索增强生成。' }],
+        currentLocation: '领域地图 · RAG',
+      }),
+    });
+
+  const ok1 = await handleRequest(makeAsk(), baseEnv, { fetch: mockFetch, now: () => 10_000 });
+  assert.equal(ok1.status, 200);
+  const ok1Text = await ok1.text();
+  assert.ok(!ok1Text.includes('sk-test-secret-never-leak'));
+  assert.deepEqual(JSON.parse(ok1Text), { answer: 'RAG 先检索再生成 [[node:rag]]。', model: 'deepseek-chat' });
+  assert.equal(capturedInit.headers.Authorization, 'Bearer sk-test-secret-never-leak');
+  const sentBody = JSON.parse(capturedInit.body);
+  assert.equal(sentBody.messages[0].role, 'system');
+  assert.ok(sentBody.messages[0].content.includes('[节点 rag]'));
+
+  // Rate limit: 2nd request within window allowed, 3rd returns 429 with Retry-After.
+  const ok2 = await handleRequest(makeAsk(), baseEnv, { fetch: mockFetch, now: () => 15_000 });
+  assert.equal(ok2.status, 200);
+  const limited = await handleRequest(makeAsk(), baseEnv, { fetch: mockFetch, now: () => 20_000 });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('Retry-After')) >= 1);
+  assert.equal(upstreamCalls, 2);
+});
+
+test('exported pages include the desktop pet AI triggers outside the hero section without API key inputs', () => {
   for (const file of ['out/index.html', 'out/docs/domain/index.html', 'out/feedback/index.html']) {
-    const $ = load(readFileSync(file, 'utf8'));
+    const html = readFileSync(file, 'utf8');
+    const $ = load(html);
     assert.equal($('button[data-ai-trigger]').length, 1, file);
     assert.equal($('button[data-pet]').length, 2, file);
     assert.equal($('[data-home-hero] button[data-ai-trigger]').length, 0, file);
+    assert.equal($('input[type="password"]').length, 0, file);
   }
 });
 
@@ -114,7 +237,6 @@ test('desktop pets fall under gravity and land flush on stable horizontal ledges
   assert.equal(pets.length, 2);
   assert.equal(pets[0].mode, 'fall');
 
-  // Step 1 second of physics; both pets should land flush on card-1 (y = 460 - height).
   for (let i = 0; i < 60; i++) {
     pets = stepPets(pets, ledges, viewport, 1 / 60, { random: () => 0.5 });
   }
@@ -123,7 +245,6 @@ test('desktop pets fall under gravity and land flush on stable horizontal ledges
     assert.equal(pet.y, 460 - pet.height);
   }
 
-  // If the card scrolls above the header, pets detach and fall safely to the viewport floor.
   const floorOnly = [{ id: 'viewport-floor', x1: 0, x2: 1280, y: 800, priority: 1, el: null }];
   for (let i = 0; i < 90; i++) {
     pets = stepPets(pets, floorOnly, viewport, 1 / 60, { random: () => 0.5 });
@@ -146,7 +267,6 @@ test('pet collision prevents overlap, supports stacking when placed together, an
     pets = stepPets(pets, ledges, viewport, 1 / 60, { random: () => 0.5 });
   }
 
-  // Force the two grounded pets to overlap horizontally and step once: collision separates them cleanly.
   pets[0].x = 200;
   pets[1].x = 210;
   pets[0].mode = 'walk';
@@ -155,7 +275,6 @@ test('pet collision prevents overlap, supports stacking when placed together, an
   const [left, right] = pets[0].x <= pets[1].x ? [pets[0], pets[1]] : [pets[1], pets[0]];
   assert.ok(left.x + left.width <= right.x, 'grounded pets must not overlap');
 
-  // Drop pet 0 directly onto pet 1 -> stacks cleanly on pet 1's head!
   pets[0] = { ...pets[0], mode: 'drag', x: pets[1].x, y: pets[1].y - 10, panic: true, ledgeId: null, ledgeEl: null };
   pets = resolveDropStack(pets, pets[0].id, 0, 20, () => 0.5);
   assert.equal(pets[0].stackedOnId, pets[1].id);
@@ -163,7 +282,6 @@ test('pet collision prevents overlap, supports stacking when placed together, an
   assert.equal(pets[0].y, stackHeadY(pets[1]) - pets[0].height);
   assert.equal(pets[0].panic, false);
 
-  // Move base pet and step: rider follows on top of base pet's head.
   const baseStartX = pets[1].x;
   pets[1].mode = 'walk';
   pets[1].facing = 1;
@@ -174,7 +292,6 @@ test('pet collision prevents overlap, supports stacking when placed together, an
   assert.equal(pets[0].stackedOnId, pets[1].id);
   assert.equal(pets[0].y, stackHeadY(pets[1]) - pets[0].height);
 
-  // Pick up pet 0 in mid-air -> panic activates; release in open air -> splats flat on landing then rebounds to (1, 1).
   pets[0] = { ...pets[0], mode: 'drag', stackedOnId: null, x: 600, y: 180, panic: true, emote: 'panic' };
   pets[1] = { ...pets[1], carryingId: null };
   pets = stepPets(pets, ledges, viewport, 1 / 60, { random: () => 0.5 });

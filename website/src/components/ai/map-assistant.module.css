@@ -186,95 +186,33 @@
   flex-shrink: 0;
 }
 
-.config {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--color-fd-border);
-  background: var(--color-fd-background);
+.statusBox {
+  margin: auto 0;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  flex-shrink: 0;
-  max-height: 62%;
-  overflow-y: auto;
-}
-.config label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--color-fd-muted-foreground);
-}
-.config input,
-.config select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--color-fd-border);
-  border-radius: var(--radius);
-  background: var(--color-fd-card);
-  color: var(--color-fd-foreground);
-  padding: 7px 9px;
-  font: inherit;
-  font-size: 12px;
-}
-.config select {
-  color-scheme: inherit;
-}
-.configRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.keyField {
-  display: flex;
-  gap: 6px;
-}
-.keyField input {
-  flex: 1;
-}
-.keyToggle {
-  padding: 0 9px;
-  border: 1px solid var(--color-fd-border);
-  border-radius: var(--radius);
-  background: var(--color-fd-card);
-  color: var(--color-fd-muted-foreground);
-  font-size: 11px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.keyToggle:hover {
-  color: var(--color-fd-foreground);
-}
-.configHint {
-  font-size: 11px;
-  line-height: 1.65;
-  color: var(--text-subtle);
-}
-.configActions {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  text-align: center;
+  color: var(--color-fd-muted-foreground);
+  font-size: 13px;
+  line-height: 1.7;
 }
-.primaryBtn {
+.retryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 12px;
   border: 1px solid var(--color-fd-border);
   border-radius: var(--radius);
-  background: var(--color-fd-foreground);
-  color: var(--color-fd-background);
-  font-size: 12px;
-  font-weight: 550;
-  cursor: pointer;
-}
-.secondaryBtn {
-  padding: 6px 10px;
-  border: 1px solid var(--color-fd-border);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--color-fd-muted-foreground);
+  background: var(--color-fd-background);
+  color: var(--text-body);
   font-size: 12px;
   cursor: pointer;
+  transition: border-color .15s, color .15s;
 }
-.secondaryBtn:hover {
+.retryBtn:hover {
+  border-color: var(--color-fd-muted-foreground);
   color: var(--color-fd-foreground);
 }
 
@@ -468,13 +406,8 @@
     width: auto;
     height: min(72dvh, 540px);
   }
-  .config input,
-  .config select,
   .composer textarea {
     font-size: 16px;
-  }
-  .configRow {
-    grid-template-columns: 1fr;
   }
 }
 
