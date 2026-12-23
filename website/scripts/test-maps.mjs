@@ -51,7 +51,7 @@ for (const map of maps) {
       const item = $(`details[id="node-${node.id}"]`);
       assert.equal(item.length, 1, node.id);
       assert.ok(item.children('summary').text().includes(node.title));
-      assert.ok(item.text().includes(node.detail), node.id);
+      assert.ok(item.text().includes(node.topic ? node.topic.overview[0] : node.detail), node.id);
       for (const ref of node.sources) assert.ok(item.find(`a[href="${basePath}/docs/sources/#${ref.toLowerCase()}"]`).length, ref);
     }
     // 地图保留首页、节点关系、来源和当前对象反馈，不提供旧完整文章入口。
@@ -120,11 +120,11 @@ test('cognition hierarchy and feedback directions match the supplied HTML relati
   }
 });
 
-test('domain static export includes all lessons, native answer disclosures and source evidence without article entrances', () => {
+test('domain static export includes all concise lessons, collapsible examples and source evidence without article entrances', () => {
   const $ = html('/docs/domain');
-  assert.equal($('article[aria-label="知识点教学内容"]').length, 18);
-  assert.equal($('summary').filter((_, el) => $(el).text() === '展开答案与理由').length, 18);
-  assert.equal($('article[aria-label="知识点教学内容"]').filter((_, el) => $(el).text().includes('教学示例，非真实课程原文，非模型实测结果。')).length, 18);
+  assert.equal($('article[aria-label="知识点核心内容"]').length, 18);
+  assert.equal($('summary').filter((_, el) => $(el).text() === '应用示例').length, 18);
+  assert.equal($('article[aria-label="知识点核心内容"]').filter((_, el) => $(el).text().includes('教学示例，非真实课程原文')).length, 0);
   const sources = html('/docs/sources');
   for (const edge of maps[0].conceptRelations) for (const id of edge.sources) assert.equal(sources(`[id="${id.toLowerCase()}"]`).length, 1, id);
   assert.ok($('#node-lora a[href$="#node-finetuning"]').length);
@@ -187,10 +187,10 @@ test('directed diagram panels follow the visible column, including cases in the 
 
 test('ecosystem static export preserves 15 core lessons and all historical address migrations', () => {
   const $ = html('/docs/ecosystem'), map = maps[1];
-  assert.equal($('article[aria-label="知识点教学内容"]').length, 15);
+  assert.equal($('article[aria-label="知识点核心内容"]').length, 15);
   assert.equal($('[aria-label="团队资料卡"]').length, 0);
-  assert.equal($('summary').filter((_, element) => $(element).text() === '展开答案与理由').length, 15);
-  assert.equal($('article[aria-label="知识点教学内容"]').filter((_, element) => $(element).text().includes('非真实课程原文、实际部署记录或模型对比结果')).length, 15);
+  assert.equal($('summary').filter((_, element) => $(element).text() === '应用示例').length, 15);
+  assert.equal($('article[aria-label="知识点核心内容"]').filter((_, element) => $(element).text().includes('非真实课程原文、实际部署记录或模型对比结果')).length, 0);
   for (const collection of map.legacyCollections) {
     assert.equal($(`details[id="node-${collection.id}"]`).length, 1);
     for (const id of collection.members) assert.ok($(`details[id="node-${collection.id}"] a[href="${basePath}/docs/ecosystem/#node-${id}"]`).length);
@@ -203,24 +203,22 @@ test('ecosystem static export preserves 15 core lessons and all historical addre
   assert.ok(!$('[data-map] a[href]').toArray().some((element) => /\.pdf(?:$|\?)/i.test($(element).attr('href'))));
 });
 
-test('cognition static export exposes all lessons, checks, feedback meanings and evidence boundaries without scripts', () => {
+test('cognition static export exposes all core lessons, examples and feedback links without boilerplate', () => {
   const $ = html('/docs/cognition'), map = maps[2];
-  assert.equal($('article[aria-label="知识点教学内容"]').length, 12);
-  assert.equal($('summary').filter((_, element) => $(element).text() === '展开答案与理由').length, 12);
-  assert.equal($('article[aria-label="知识点教学内容"]').filter((_, element) => $(element).text().includes('自编教学推演，非真实课程原文、模型运行结果或成员已完成的经历')).length, 12);
+  assert.equal($('article[aria-label="知识点核心内容"]').length, 12);
+  assert.equal($('summary').filter((_, element) => $(element).text() === '应用示例').length, 12);
+  assert.equal($('article[aria-label="知识点核心内容"]').filter((_, element) => $(element).text().includes('自编教学推演，非真实课程原文')).length, 0);
   assert.ok($('#node-loss-test').text().includes('系统拆解＋反例检查'));
   assert.equal($('[aria-label="配套分析案例"]').length, 0);
   for (const [oldId, targetId] of Object.entries(map.nodeAliases)) assert.ok($(`[id="node-${oldId}"] a[href="${basePath}/docs/cognition/#node-${targetId}"]`).length);
-  assert.ok($('#node-third-view').text().includes('课堂正式名称与原文页码仍待课件核验'));
-  assert.ok($('#node-revision').text().includes('素材经历与日期待确认'));
   for (const edge of [...map.conceptRelations, ...map.connections]) {
-    assert.ok($(`#node-${edge.from}`).text().includes(edge.description), `${edge.from} / ${edge.to}`);
+    assert.ok($(`#node-${edge.from}`).text().includes(edge.label), `${edge.from} / ${edge.to}`);
     assert.ok($(`#node-${edge.from} a[href="${basePath}/docs/cognition/#node-${edge.to}"]`).length);
   }
   assert.equal($('[aria-label="完整正文"]').length, 0);
 });
 
-test('exported map cards and details publish the status recorded for each active node', () => {
+test('exported map details publish the learning status recorded for each active node', () => {
   const manifest = JSON.parse(readFileSync('card-editor/manifest.json', 'utf8'));
   const overrides = JSON.parse(readFileSync('card-editor/overrides.json', 'utf8'));
   for (const map of maps) {
@@ -229,14 +227,6 @@ test('exported map cards and details publish the status recorded for each active
       const expected = overrides[map.id + ':' + card.node] ?? card.original;
       const detail = $('#node-' + card.node);
       assert.equal(detail.find('[data-status="learning"]').first().text(), '学习状态：' + expected, card.node);
-      assert.equal(detail.find('[data-status="verification"]').first().text(), '核实状态：已核实', card.node);
-      assert.equal(detail.find('[data-status="verification"]').first().attr('data-verified'), 'true', card.node);
-      const buttons = $('button').filter((_, button) => $(button).attr('aria-label') === '打开知识点：' + card.title);
-      if (buttons.length) {
-        assert.equal(buttons.find('[data-status="learning"]').first().text(), '学习状态：' + expected);
-        assert.equal(buttons.find('[data-status="verification"]').first().text(), '核实状态：已核实');
-        assert.equal(buttons.find('[data-status="verification"]').first().attr('data-verified'), 'true');
-      }
     }
   }
 });

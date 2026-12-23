@@ -28,7 +28,7 @@ export function RadialGraph({ atlas, map, matches, totalPoints, expanded, select
       return <div key={edge.id} className={radial.relationText}>
         <p><button type="button" onClick={() => onSelect({ mapId: from.mapId, nodeId: from.id })}>{from.title}</button> {edge.direction === 'undirected' ? '↔' : '→'} <button type="button" onClick={() => onSelect({ mapId: to.mapId, nodeId: to.id })}>{to.title}</button></p>
         <strong>{edge.label}</strong>{edge.description && <p>{edge.description}</p>}
-        <small>{edge.sourceMap !== edge.targetMap ? '跨图联系' : edge.basis === 'editorial' ? '编辑建议' : '材料关系'} · 依据 {edge.sources.join('、')} · {edge.verification}</small>
+        {edge.sourceMap !== edge.targetMap && <small>跨图联系</small>}
       </div>;
     });
   }
@@ -36,7 +36,6 @@ export function RadialGraph({ atlas, map, matches, totalPoints, expanded, select
     <header className={radial.header}>
       <div className={radial.headerTitle}>
         <strong><Network size={15} aria-hidden="true" />关系图</strong>
-        <span>点击主题展开 · 点击知识点阅读 · 拖动节点或空白</span>
       </div>
       <div className={radial.headerRight}>
         {filtered && <span className={radial.matchStatus} aria-live="polite">已筛选 {matchedPoints} / {totalPoints} 个知识点</span>}
@@ -44,7 +43,7 @@ export function RadialGraph({ atlas, map, matches, totalPoints, expanded, select
       </div>
     </header>
     <RadialCanvas graph={graph} pinned={pinnedKey} selected={selected} focus={focus} onPin={key => setPinnedKey(key === pinnedKey ? '' : key)} onSelect={onSelect} onToggle={onToggle} onCollapse={onCollapse} />
-    <div className={radial.caption}><span>{expanded.length} 个主题已展开 · {graph.relations.filter(edge => edge.sourceMap !== edge.targetMap).length} 条跨图联系</span><span>拖动后轻轻回摆 · 线上的数字表示联系数</span></div>
+    <div className={radial.caption}><span>{expanded.length} 个主题已展开 · {graph.relations.filter(edge => edge.sourceMap !== edge.targetMap).length} 条跨图联系</span></div>
     <div className={radial.notes}>
       {pinned && <section ref={details} className={`${styles.graphTextList} ${radial.lineDetail}`} aria-label="所选连线"><div className={radial.detailHeading}><strong>这条联系</strong><button type="button" aria-label="收起连线说明" onClick={() => setPinnedKey('')}><X size={16} /></button></div>{relations(pinned.edges)}</section>}
       <details className={styles.graphTextList}><summary>用文字查看当前 {graph.relations.length} 条联系</summary>{relations(graph.relations)}</details>

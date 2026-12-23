@@ -179,9 +179,9 @@ body:has(.navigation-drawer[open]) { overflow: hidden; }
   .search-filters button { min-height: 34px; }
 }
 
-.reading-shell { width: min(1480px, 100% - 64px); }
-.reading-grid { grid-template-columns: minmax(150px, .8fr) minmax(0, 740px) minmax(160px, 1fr); gap: clamp(18px, 2.8vw, 42px); }
-.reading-shell[data-page=updates] { max-width: 1200px; }
+.reading-shell { width: min(1140px, 100% - 128px); }
+.reading-grid { grid-template-columns: minmax(145px, .72fr) minmax(0, 720px) minmax(150px, .9fr); gap: clamp(18px, 2.4vw, 36px); }
+.reading-shell[data-page=updates] { max-width: 1140px; }
 .reading-shell[data-page=updates] .reading-grid { grid-template-columns: 180px minmax(0,740px); }
 .reader-rail-left { position: sticky; top: 88px; }
 .map-directory h2,.reading-toc h2 { margin: 0 0 12px; font-size: 12px; font-weight: 650; color: var(--text-subtle); }

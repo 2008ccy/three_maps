@@ -1,5 +1,5 @@
 /* All styles are scoped to the map experience. */
-.workspace { --reader-width: clamp(440px,36vw,560px); }
+.workspace { --reader-width: clamp(370px,32vw,450px); }
 .background { min-width: 0; }
 @media (min-width:1024px) {
   .workspace[data-reading=true] .background { margin-right: calc(var(--reader-width) + 24px); }
@@ -87,9 +87,10 @@
 .relationText button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .relationText > strong { font-weight: 500; }
 .relationText > small { display: block; color: var(--muted); font-size: 12px; }
-.reader { --accent: rgb(var(--map-rgb)); --accent-rgb: var(--map-rgb); --tone: var(--accent); position: fixed; z-index: 65; top: 88px; right: max(20px,calc((100vw - 1440px) / 2 + 40px)); width: var(--reader-width); height: calc(100dvh - 108px); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 28px #00000055; overflow: hidden; animation: arrive .2s ease-out; }
-.reader h2 { font-family: var(--font-serif-display); font-size: 27px; font-weight: 600; letter-spacing: -.015em; line-height: 1.4; margin: 7px 0 20px; }
-.readerBody { flex: 1; padding: 23px 25px 30px; }
+.reader { --accent: rgb(var(--map-rgb)); --accent-rgb: var(--map-rgb); --tone: var(--accent); position: fixed; z-index: 65; top: 88px; right: max(64px,calc((100vw - 1140px) / 2)); width: var(--reader-width); height: calc(100dvh - 108px); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 28px #00000055; overflow: hidden; animation: arrive .2s ease-out; }
+.reader h2 { font-family: var(--font-serif-display); font-size: 24px; font-weight: 600; letter-spacing: -.015em; line-height: 1.38; margin: 4px 0 12px; outline: none; }
+.reader h2:focus { outline: none; }
+.readerBody { flex: 1; padding: 20px 22px 24px; }
 .readerBody > div { max-width: none; }
 .readerBody :is(p,li) { overflow-wrap: anywhere; }
 .readerDirectory { border-block: 1px solid var(--line); padding: 10px 0; margin: 12px 0; color: var(--muted); font-size: 13px; }
@@ -104,10 +105,10 @@
 .crossNotice { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; color: var(--muted); font-size: 12px; padding: 11px 12px; background: rgb(var(--accent-rgb) / .07); border: 1px solid rgb(var(--accent-rgb) / .2); border-radius: var(--radius); }
 .crossNotice a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
 .readingChildren { display: grid; }
-.readingChildren > button { text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.readingChildren > button { text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .readingChildren > button > span { min-width: 0; }
-.readingChildren strong { font-size: 16px; font-weight: 550; }
-.readingChildren small { display: block; font-size: 13px; color: var(--muted); line-height: 1.7; margin-top: 6px; }
+.readingChildren strong { font-size: 15px; font-weight: 550; }
+.readingChildren small { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.65; margin-top: 3px; }
 .readingChildren > button > svg { flex-shrink: 0; color: var(--accent); }
 .scrim { position: fixed; inset: 0; background: #00000099; backdrop-filter: blur(3px); z-index: 70; }
 @keyframes arrive { from { opacity: 0; translate: 18px 0; } to { opacity: 1; translate: 0 0; } }

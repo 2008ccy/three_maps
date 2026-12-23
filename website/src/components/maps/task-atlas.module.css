@@ -21,7 +21,7 @@
 .hub:is(:hover,:focus-visible) strong { text-decoration: underline; text-underline-offset: 4px; }
 .lane { top: 7%; color: rgb(var(--map-rgb)); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
 .node { gap: 6px; width: 17.1%; min-height: 45px; padding: 6px 8px; justify-content: center; border: 1px solid rgb(var(--map-rgb) / .34); background: color-mix(in srgb,rgb(var(--map-rgb)) 5%,var(--color-fd-card)); color: rgb(var(--map-rgb)); border-radius: var(--radius); transition: opacity .16s, border-color .16s, background .16s; }
-.node strong { color: var(--color-fd-foreground); font-size: clamp(11.5px,.96vw,14px); font-weight: 550; }
+.node strong { color: var(--color-fd-foreground); font-size: clamp(11px, .9vw, 13.5px); font-weight: 550; white-space: nowrap; }
 .node > svg:last-child { opacity: .72; transition: transform .16s, opacity .16s; }
 .node:hover { border-color: rgb(var(--map-rgb) / .72); background: color-mix(in srgb,rgb(var(--map-rgb)) 10%,var(--color-fd-card)); }
 .node:hover > svg:last-child { transform: translateX(2px); opacity: 1; }

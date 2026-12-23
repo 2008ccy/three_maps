@@ -354,7 +354,6 @@ export function MapAssistant() {
           <div ref={listRef} className={styles.messages}>
             {messages.length === 0 ? (
               <div className={styles.welcome}>
-                <p>围绕三张地图的知识点提问，回答会自动检索站内节点并附上跳转链接。</p>
                 {!hasKey && !showConfig && (
                   <div className={styles.notice}>
                     API Key 当前留空，提问前请先临时填入。

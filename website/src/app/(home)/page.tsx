@@ -16,7 +16,6 @@ export default function HomePage() {
       <div className={styles.copy} data-home-core>
         <p className={styles.eyebrow}>模型构建 / 学习地图</p>
         <h1 id="home-title">三张地图，看懂一个<br />课程答疑助手怎样做出来</h1>
-        <p className={styles.description}>围绕语言模型的数据、微调、评测与部署，<br className={styles.desktopBreak} />从知识、协作与判断三个角度展开整理。</p>
       </div>
     </section>
     <nav className={styles.mapGrid} aria-label="探索三张地图">

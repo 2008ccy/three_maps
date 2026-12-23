@@ -247,7 +247,7 @@ export function RadialCanvas({ graph, pinned, selected, focus, onPin, onSelect, 
                 requestAnimationFrame(() => viewport.current?.scrollIntoView({ block: 'center', behavior: 'instant' }));
               }
             }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setHighlight(''); }}>
-            {!node ? <div className={radial.hub} data-graph-hub=""><span>学习地图 {graph.map.number}</span><strong>{graph.map.title}</strong><small>{graph.themes.length} 个主题 · 向外探索</small></div> : <>
+            {!node ? <div className={radial.hub} data-graph-hub=""><span>学习地图 {graph.map.number}</span><strong>{graph.map.title}</strong><small>{graph.themes.length} 个主题</small></div> : <>
               <button type="button" className={radial.nodeTitle} id={node.mapId === graph.map.id ? `node-${node.id}` : `node-${node.mapId}-${node.id}`} aria-label={item.kind === 'theme' ? `${expanded ? '收起' : '展开'}主题：${node.title}` : `阅读${node.title}`} aria-expanded={item.kind === 'theme' ? expanded : undefined} onClick={() => item.kind === 'theme' ? onToggle(node.id) : onSelect({ mapId: node.mapId, nodeId: node.id })}>
                 <i aria-hidden="true" /><strong>{node.title}</strong><small>{item.kind === 'theme' ? `${item.count} 个知识点 · ${expanded ? '收起 −' : '展开 +'}` : item.kind === 'external' ? `${node.mapId === 'domain' ? '领域' : node.mapId === 'ecosystem' ? '生态' : '认知'}地图 ↗` : '阅读知识点'}</small>
               </button>
@@ -256,7 +256,6 @@ export function RadialCanvas({ graph, pinned, selected, focus, onPin, onSelect, 
           </div>;
         })}
       </div>
-      <span className={radial.canvasHint}>{exploring ? '拖动画布探索其他分支 · 边缘轻轻回摆' : '拖动牵引 · 松手回到中央附近'}</span>
     </div>
   </>;
 }
