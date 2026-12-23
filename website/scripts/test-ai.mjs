@@ -5,10 +5,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { load } from 'cheerio';
 import { buildAiCorpus, parseCitations, retrieveNodes } from '../src/lib/ai/corpus.ts';
 import { aiServiceConfig } from '../src/lib/ai/config.ts';
-import { AiClientError, askMapAi, buildProxyPayload, checkAiStatus } from '../src/lib/ai/client.ts';
+import { AiClientError, askMapAi, buildProxyPayload, checkAiStatus, classifyNodeWithAi } from '../src/lib/ai/client.ts';
 import { createInitialPets, resolveDropStack, stackHeadY, stepPets } from '../src/lib/ai/pet-physics.ts';
 import { handleRequest, resetRateLimiterForTests } from '../../ai-proxy/cloudflare-worker.js';
 import { createFeedbackClient } from '../src/lib/feedback-client.ts';
+import { feedbackInputSchema } from '../src/lib/feedback-contract.ts';
+import { feedbackCatalogNodes } from '../src/lib/feedback-targets.ts';
+import { buildNodeRequestInput, formatNodeRequestContent, parseNodeRequestContent } from '../src/lib/node-request.ts';
 
 function createMemoryD1() {
   const sqlite = new DatabaseSync(':memory:');
@@ -452,4 +455,169 @@ test('pet collision prevents overlap, supports stacking when placed together, an
   assert.equal(sawSplat, true, 'pet should visibly squash flat upon landing');
   assert.equal(pets[0].panic, false);
   assert.ok(Math.abs(pets[0].squashX - 1) < 0.05 && Math.abs(pets[0].squashY - 1) < 0.05, 'pet should rebound back to normal proportions');
+});
+
+test('node request formatter builds valid feedback payloads and round-trips through parser and D1', async () => {
+  const input = buildNodeRequestInput({
+    title: 'GraphRAG',
+    summary: '结合知识图谱与检索增强生成，处理跨文档多跳问答与全局摘要任务。',
+    mapId: 'domain',
+    prevNodeId: 'rag',
+    nextNodeId: 'evaluation-set',
+    classifySource: 'ai',
+    aiReason: 'GraphRAG 是 RAG 的结构化检索扩展，衔接后续评测集验证。',
+    nickname: '测试同学',
+    referenceUrl: 'https://microsoft.github.io/graphrag/',
+  });
+
+  assert.equal(feedbackInputSchema.safeParse(input).success, true);
+  assert.equal(input.target.mapId, 'domain');
+  assert.equal(input.type, '其他建议');
+
+  const parsed = parseNodeRequestContent(input.content);
+  assert.ok(parsed);
+  assert.equal(parsed.title, 'GraphRAG');
+  assert.equal(parsed.mapLabel, '领域地图');
+  assert.equal(parsed.prevLabel, 'RAG (rag)');
+  assert.equal(parsed.nextLabel, '评测集 (evaluation-set)');
+  assert.ok(parsed.classifyNote?.includes('AI 自动归类'));
+  assert.ok(parsed.summary.includes('知识图谱'));
+  assert.equal(parseNodeRequestContent('普通内容错误反馈'), null);
+
+  // Long summaries still stay within the 1000-character feedback schema limit.
+  const longContent = formatNodeRequestContent({
+    title: '超长说明测试',
+    summary: '测'.repeat(980),
+    mapId: 'ecosystem',
+    classifySource: 'manual',
+  });
+  assert.ok(Array.from(longContent).length <= 1000);
+
+  // Full end-to-end submission into D1 and reading back via FeedbackClient.
+  resetRateLimiterForTests();
+  const db = createMemoryD1();
+  const origin = 'https://2008ccy.github.io';
+  const env = { FEEDBACK_DB: db, ALLOWED_ORIGINS: origin };
+  const client = createFeedbackClient(
+    { configured: true, baseUrl: 'https://worker.test', message: '' },
+    (url, init) => handleRequest(new Request(url, { ...init, headers: { Origin: origin, ...(init?.headers ?? {}) } }), env),
+  );
+  const created = await client.submitFeedback(input, '33333333-3333-4333-8333-333333333333');
+  const page = await client.listFeedback({ map: 'domain' });
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].id, created.id);
+  const parsedFromDb = parseNodeRequestContent(page.items[0].content);
+  assert.equal(parsedFromDb?.title, 'GraphRAG');
+  assert.equal(parsedFromDb?.prevLabel, 'RAG (rag)');
+});
+
+test('Cloudflare Worker /classify-node and classifyNodeWithAi classify missing map/links and sanitize outputs', async () => {
+  resetRateLimiterForTests();
+  const origin = 'https://2008ccy.github.io';
+  const env = {
+    DEEPSEEK_API_KEY: 'sk-test-classify-key',
+    AI_ENABLED: 'true',
+    ALLOWED_ORIGINS: origin,
+    RATE_LIMIT_PER_MIN: '10',
+  };
+
+  // Disabled AI returns 503 AI_DISABLED.
+  const disabledRes = await handleRequest(
+    new Request('https://worker.test/classify-node', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'GraphRAG', summary: '把知识图谱引入 RAG 做多跳检索增强。' }),
+    }),
+    { ...env, AI_ENABLED: 'false' },
+  );
+  assert.equal(disabledRes.status, 503);
+  assert.equal((await disabledRes.json()).error.code, 'AI_DISABLED');
+
+  // Auto-classifies map + links and filters out hallucinated node IDs.
+  let seenUpstreamBody = null;
+  const liveService = aiServiceConfig('https://worker.test');
+  const classified = await classifyNodeWithAi(
+    liveService,
+    {
+      title: 'GraphRAG',
+      summary: '结合知识图谱与检索增强生成，解决跨文档多跳问答。',
+      catalog: feedbackCatalogNodes,
+    },
+    {
+      fetcher: (url, init) =>
+        handleRequest(
+          new Request(url, { ...init, headers: { Origin: origin, ...(init?.headers ?? {}) } }),
+          env,
+          {
+            fetch: async (_upstreamUrl, upstreamInit) => {
+              seenUpstreamBody = JSON.parse(upstreamInit.body);
+              return new Response(
+                JSON.stringify({
+                  choices: [
+                    {
+                      message: {
+                        content: JSON.stringify({
+                          mapId: 'domain',
+                          prevNodeId: 'rag',
+                          nextNodeId: 'nonexistent-hallucinated-id',
+                          reason: 'GraphRAG 扩展了检索增强生成，承接 RAG 节点。',
+                        }),
+                      },
+                    },
+                  ],
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              );
+            },
+          },
+        ),
+    },
+  );
+  assert.equal(seenUpstreamBody?.response_format?.type, 'json_object');
+  assert.equal(classified.mapId, 'domain');
+  assert.equal(classified.prevNodeId, 'rag');
+  assert.equal(classified.nextNodeId, null);
+  assert.ok(classified.reason.includes('RAG'));
+
+  // Preserves user-supplied mapId and prevNodeId while filling missing nextNodeId.
+  const mixed = await classifyNodeWithAi(
+    liveService,
+    {
+      title: 'vLLM',
+      summary: '高吞吐量开源大模型推理服务框架，支持 PagedAttention。',
+      mapId: 'ecosystem',
+      prevNodeId: 'huggingface',
+      catalog: feedbackCatalogNodes,
+    },
+    {
+      fetcher: (url, init) =>
+        handleRequest(
+          new Request(url, { ...init, headers: { Origin: origin, ...(init?.headers ?? {}) } }),
+          env,
+          {
+            fetch: async () =>
+              new Response(
+                JSON.stringify({
+                  choices: [
+                    {
+                      message: {
+                        content: JSON.stringify({
+                          mapId: 'domain',
+                          prevNodeId: 'inference',
+                          nextNodeId: 'inference-tools',
+                          reason: 'vLLM 承接模型获取并落地推理工具层。',
+                        }),
+                      },
+                    },
+                  ],
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+          },
+        ),
+    },
+  );
+  assert.equal(mixed.mapId, 'ecosystem');
+  assert.equal(mixed.prevNodeId, 'huggingface');
+  assert.equal(mixed.nextNodeId, 'inference-tools');
 });

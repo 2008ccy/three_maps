@@ -11,6 +11,14 @@
 .layout { display: grid; grid-template-columns: minmax(0,360px) minmax(0,1fr); gap: 30px; align-items: start; }
 .compose,.feed { min-width: 0; }
 .compose { padding: 23px; border: 1px solid var(--color-fd-border); border-radius: var(--radius); background: var(--color-fd-card); }
+.modeTabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-fd-border); margin: -6px 0 18px; }
+.modeTabs button { position: relative; padding: 8px 12px 10px; font-size: 13px; color: var(--color-fd-muted-foreground); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; transition: color .15s, border-color .15s; }
+.modeTabs button:hover { color: var(--color-fd-foreground); }
+.modeTabs button[aria-selected=true] { color: var(--color-fd-foreground); border-bottom-color: var(--color-fd-primary); font-weight: 550; }
+.aiClassifyButton { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; margin-top: 14px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--color-fd-primary) 42%, var(--color-fd-border)); border-radius: var(--radius); background: color-mix(in srgb, var(--color-fd-primary) 8%, transparent); color: var(--color-fd-primary); font-size: 13px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
+.aiClassifyButton:hover:not(:disabled) { background: color-mix(in srgb, var(--color-fd-primary) 14%, transparent); border-color: var(--color-fd-primary); }
+.aiClassifyButton:disabled { opacity: .45; cursor: not-allowed; }
+.aiClassifyNote { margin-top: 10px; padding: 8px 11px; border-left: 2px solid var(--color-fd-primary); background: color-mix(in srgb, var(--color-fd-primary) 6%, transparent); color: var(--text-body); font-size: 12px; line-height: 1.7; }
 .compose h2,.listHeading h2 { font-family: var(--font-serif-display); font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin-bottom: 8px; }
 .help { color: var(--color-fd-muted-foreground); font-size: 13px; line-height: 1.8; margin-bottom: 22px; }
 .compose fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
@@ -73,6 +81,7 @@
 .record[open] > summary > svg { transform: rotate(180deg); }
 .recordHeading { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; min-width: 0; }
 .recordType { font-size: 11px; color: var(--color-fd-muted-foreground); }
+.recordType[data-kind=node-request] { color: var(--color-fd-primary); }
 .recordHeading strong { font-size: 15px; line-height: 1.7; font-weight: 550; overflow-wrap: anywhere; }
 .recordMeta { display: flex; flex-wrap: wrap; gap: 5px 13px; font-size: 11px; color: var(--text-subtle); line-height: 1.7; }
 .status { color: var(--text-body); font-size: 12px; line-height: 1.6; white-space: nowrap; }
@@ -81,6 +90,10 @@
 .recordBody { padding: 16px; font-size: 14px; color: var(--color-fd-muted-foreground); line-height: 1.9; }
 .identifier { font-size: 11px; color: var(--text-subtle); margin-bottom: 13px; overflow-wrap: anywhere; }
 .identifier span,.success p span { font-family: ui-monospace,SFMono-Regular,monospace; }
+.nodeRequestMeta { display: grid; gap: 6px; margin: 0 0 14px; padding: 11px 13px; border: 1px solid var(--color-fd-border); border-radius: var(--radius); background: var(--color-fd-background); font-size: 12px; line-height: 1.65; }
+.nodeRequestMeta > div { display: grid; grid-template-columns: 64px minmax(0,1fr); gap: 8px; }
+.nodeRequestMeta dt { color: var(--text-subtle); }
+.nodeRequestMeta dd { color: var(--text-body); overflow-wrap: anywhere; }
 .plainText { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reference { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 14px 0; color: var(--text-body); font-size: 12px; }
 .reference span { flex-basis: 100%; overflow-wrap: anywhere; color: var(--text-subtle); }
