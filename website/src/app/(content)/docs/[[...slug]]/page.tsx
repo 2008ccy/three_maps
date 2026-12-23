@@ -3,7 +3,6 @@ import { source } from '@/lib/source';
 import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
-import { gitConfig } from '@/lib/shared';
 import { documentReturnTarget } from '@/lib/document-navigation';
 import { readingContext } from '@/lib/reading-context';
 import { DocumentReturnLink } from '@/components/document-return-link';
@@ -30,7 +29,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
     <div className="reading-grid">
       <MapNavigation current={owner?.map.id} topics={owner?.map.branches.map((n) => ({ title: n.title, href: `/docs/${owner.map.id}/#node-${n.id}` }))} />
       <article className={`reading-article ${compact ? 'reading-compact' : ''}`}>
-        <header className="reading-header">{owner && <span className="map-badge" data-map={owner.map.id}>{owner.map.title}</span>}<h1>{page.data.title}</h1>{!hideDescription && <p className="reading-description">{page.data.description}</p>}<div className="content-meta"><span>{page.data.status}</span><span>更新于 {page.data.updated}</span><a target="_blank" rel="noreferrer" href={`https://github.com/${gitConfig.user}/${gitConfig.repo}/edit/${gitConfig.branch}/website/content/docs/${page.path}`}>编辑本页 <ArrowUpRight size={12} /></a></div></header>
+        <header className="reading-header">{owner && <span className="map-badge" data-map={owner.map.id}>{owner.map.title}</span>}<h1>{page.data.title}</h1>{!hideDescription && <p className="reading-description">{page.data.description}</p>}<div className="content-meta"><span>{page.data.status}</span><span>更新于 {page.data.updated}</span></div></header>
         {owner && <p className="reading-context"><Network size={15} /><span>在地图中的位置：{[...owner.node.path, owner.node.title].join(' → ')}</span></p>}
         <div className="article-content prose"><MDX components={getMDXComponents({ a: ContentLink, NodeGrid })} /></div>
         <nav className="reading-feedback" aria-label="内容反馈"><Link href={owner ? feedbackComposeHref({ mapId: owner.map.id, ...(owner.node.collection ? {} : { nodeId: owner.node.id }) }) : '/feedback/'}>反馈与改进 <ArrowUpRight size={14} aria-hidden="true" /></Link></nav>
