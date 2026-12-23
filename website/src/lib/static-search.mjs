@@ -5,14 +5,26 @@ import Search from 'flexsearch';
 /** @type {{ encoder: import('flexsearch').EncoderOptions, tokenize: 'full' }} */
 export const searchOptions = { encoder: Search.Charset.CJK, tokenize: 'full' };
 
-/** @param {string} from */
+/** @param {string | string[]} from */
 export function createStaticSearch(from) {
+  const endpoints = Array.isArray(from) ? from : [from];
   let database;
+  async function fetchIndex() {
+    for (const url of endpoints) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) continue;
+        const data = await response.json();
+        if (data?.raw && typeof data.raw === 'object') return data;
+      } catch {
+        // Try the next candidate endpoint before reporting failure.
+      }
+    }
+    throw new Error('搜索索引暂时无法加载，请重试。');
+  }
   async function load() {
     if (!database) database = (async () => {
-      const response = await fetch(from);
-      if (!response.ok) throw new Error('搜索索引暂时无法加载，请重试。');
-      const data = await response.json();
+      const data = await fetchIndex();
       const index = new Search.Document({
         ...searchOptions,
         document: { id: 'id', index: ['content'], tag: ['tags'], store: true },

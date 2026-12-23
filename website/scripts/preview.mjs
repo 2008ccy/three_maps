@@ -14,7 +14,8 @@ createServer((req, res) => {
   const relative = pathname.slice(basePath.length).replace(/^\/+/, '');
   const candidate = path.resolve(root, relative);
   if (candidate !== root && !candidate.startsWith(`${root}${path.sep}`)) { res.writeHead(403); res.end(); return; }
-  const file = [candidate, path.join(candidate, 'index.html')].find((f) => existsSync(f) && statSync(f).isFile());
+  const candidates = pathname.endsWith('/') ? [path.join(candidate, 'index.html')] : [candidate, path.join(candidate, 'index.html')];
+  const file = candidates.find((f) => existsSync(f) && statSync(f).isFile());
   if (!file) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(readFileSync(path.join(root, '404.html'))); return; }
   res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? (relative.startsWith('api/search') ? 'application/json' : 'application/octet-stream') });
   res.end(readFileSync(file));

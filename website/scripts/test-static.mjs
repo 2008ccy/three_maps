@@ -10,16 +10,36 @@ import { buildCatalog } from '../src/lib/maps/catalog.ts';
 import { mapSearchIndexes } from '../src/lib/map-search-indexes.ts';
 
 const { basePath } = JSON.parse(readFileSync('out/.site-build.json', 'utf8'));
-const searchFile = ['out/api/search', 'out/api/search/index.json', 'out/api/search/index.html'].find((file) => {
+const searchFile = ['out/api/search.json', 'out/api/search', 'out/api/search/index.json', 'out/api/search/index.html'].find((file) => {
   try { return existsSync(file) && readFileSync(file).length > 0; } catch { return false; }
 });
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url) => {
-  assert.equal(url, `${basePath}/api/search/`);
+  assert.equal(url, `${basePath}/api/search.json`);
   return new Response(readFileSync(searchFile, 'utf8'), { headers: { 'Content-Type': 'application/json' } });
 };
 test.after(() => { globalThis.fetch = originalFetch; });
-const client = createStaticSearch(`${basePath}/api/search/`);
+const client = createStaticSearch([`${basePath}/api/search.json`, `${basePath}/api/search`, `${basePath}/api/search/`]);
+
+test('static export emits out/api/search.json for static hosts and client falls back across candidates', async () => {
+  assert.equal(existsSync('out/api/search.json'), true);
+  const previousFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async (url) => {
+    requested.push(url);
+    if (url.endsWith('/api/search.json')) return new Response('Not Found', { status: 404 });
+    if (url.endsWith('/api/search')) return new Response('<html>404</html>', { status: 200, headers: { 'Content-Type': 'text/html' } });
+    return new Response(readFileSync('out/api/search.json', 'utf8'), { headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const fallbackClient = createStaticSearch([`${basePath}/api/search.json`, `${basePath}/api/search`, `${basePath}/api/search/`]);
+    const results = await fallbackClient.search('RAG');
+    assert.ok(results.some((item) => item.url === '/docs/domain/#node-rag'));
+    assert.deepEqual(requested, [`${basePath}/api/search.json`, `${basePath}/api/search`, `${basePath}/api/search/`]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
 
 for (const [query, target] of [
   ['微调', '/docs/domain/#node-finetuning'],
@@ -186,11 +206,14 @@ test('deep pages use top navigation without a site-wide left sidebar', () => {
 test('updates are collapsed native version cards with no templates or old reading entrances', () => {
   const $ = html('/docs/project/updates');
   const cards = $('.update-entry');
-  assert.deepEqual(cards.find('.update-version').map((_, item) => $(item).text()).get(), ['v1.4','v1.3','v1.2','v1.1','v1.0']);
+  assert.deepEqual(cards.find('.update-version').map((_, item) => $(item).text()).get(), ['v2.2','v2.1','v2.0','v1.4','v1.3','v1.2','v1.1','v1.0']);
   assert.equal(cards.filter('[open]').length, 0);
-  assert.equal(cards.filter('details').length, 5);
-  assert.equal(cards.children('summary').length, 5);
-  assert.equal(cards.find('time[datetime]').length, 5);
+  assert.equal(cards.filter('details').length, 8);
+  assert.equal(cards.children('summary').length, 8);
+  assert.equal(cards.find('time[datetime]').length, 8);
+  assert.ok($('#v2-2').text().includes('搜索'));
+  assert.ok($('#v2-1').text().includes('径向关系图谱'));
+  assert.ok($('#v2-0').text().includes('公开反馈'));
   assert.ok($('#v1-0').text().includes('三张地图初始版本'));
   assert.ok($('#v1-1').text().includes('生态地图'));
   assert.equal($('nav[aria-label="相关知识"], section[aria-label="关联阅读"], aside[aria-label="阅读辅助导航"]').length, 0);

@@ -121,7 +121,10 @@
   .header span { font-size: 11px; }
   .legend { gap: 10px; }
   .controls { margin-left: auto; }
-  .controls button { width: 32px; height: 32px; }
+  .controls button { width: 36px; height: 36px; }
+  .hit { stroke-width: 32; }
+  .readTopic { width: 34px; height: 34px; right: -10px; bottom: -4px; }
+  .readTopic::after { content: ''; position: absolute; inset: -10px; }
   .viewLabel > span { display: none; }
   .reader { border-radius: 0; }
   .readerBody { padding: 22px 20px 30px; }

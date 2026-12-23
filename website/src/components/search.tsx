@@ -20,7 +20,11 @@ let client: ReturnType<typeof import('@/lib/static-search.mjs').createStaticSear
 export default function DefaultSearchDialog(props: SharedProps) {
   const [tags, setTags] = useState<MapKey[]>([]);
   const run = useCallback(async (query: string) => {
-    client ??= (await import('@/lib/static-search.mjs')).createStaticSearch(withBasePath('/api/search/'));
+    client ??= (await import('@/lib/static-search.mjs')).createStaticSearch([
+      withBasePath('/api/search.json'),
+      withBasePath('/api/search'),
+      withBasePath('/api/search/'),
+    ]);
     return client.search(query, tags);
   }, [tags]);
   const search = useSearch(run, { delayMs: 120, allowEmpty: tags.length > 0 });
