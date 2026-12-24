@@ -9,6 +9,8 @@ import { emptyFilters, filterCatalog, understandingOptions, verificationOptions,
 import { buildAtlas, resolveRef, type NodeRef } from '@/lib/maps/expanded-graph';
 import { explorerUrl, initialExplorerState, readExplorerState, type ExplorerState } from '@/lib/maps/explorer-state';
 import { feedbackComposeHref } from '@/lib/feedback-contract';
+import { feedbackService } from '@/lib/feedback-client';
+import { fetchCommunityNodes, mergeCommunityNodes, type CommunityNode } from '@/lib/community-nodes';
 import { appLocationChangeEvent } from '@/lib/document-navigation';
 import { MapReading } from './map-reading';
 import learningOverrides from '../../../card-editor/overrides.json';
@@ -19,9 +21,12 @@ const RadialGraph = dynamic(() => import('./radial-graph').then(module => module
 type Props = { map: MapDefinition; maps: MapDefinition[]; statuses: Record<string, string>; sourceTitles: Record<string, string> };
 
 export function LearningExplorer({ map, maps, statuses, sourceTitles }: Props) {
-  const atlas = useMemo(() => buildAtlas(maps, statuses, learningOverrides), [maps, statuses]);
-  const nodes = atlas.catalogs.get(map.id)!;
-  const localEdges = useMemo(() => atlas.edges.filter(edge => edge.sourceMap === map.id).map(edge => ({ ...edge, from: edge.from.slice(map.id.length + 1), to: edge.to.slice(edge.targetMap.length + 1) })), [atlas, map.id]);
+  const [communityNodes, setCommunityNodes] = useState<CommunityNode[]>([]);
+  const effectiveMaps = useMemo(() => mergeCommunityNodes(maps, communityNodes), [maps, communityNodes]);
+  const effectiveMap = useMemo(() => effectiveMaps.find(item => item.id === map.id) ?? map, [effectiveMaps, map]);
+  const atlas = useMemo(() => buildAtlas(effectiveMaps, statuses, learningOverrides), [effectiveMaps, statuses]);
+  const nodes = atlas.catalogs.get(effectiveMap.id)!;
+  const localEdges = useMemo(() => atlas.edges.filter(edge => edge.sourceMap === effectiveMap.id).map(edge => ({ ...edge, from: edge.from.slice(effectiveMap.id.length + 1), to: edge.to.slice(edge.targetMap.length + 1) })), [atlas, effectiveMap.id]);
   const [state, setState] = useState<ExplorerState>(initialExplorerState);
   const current = useRef(state); current.current = state;
   const [ready, setReady] = useState(false), [advanced, setAdvanced] = useState(false), [mobile, setMobile] = useState(false);
@@ -29,24 +34,35 @@ export function LearningExplorer({ map, maps, statuses, sourceTitles }: Props) {
   const background = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const returnTarget = useRef<HTMLElement | null>(null), handledUrl = useRef('');
   const scrolls = useRef<Record<string, number>>({});
-  const storageKey = 'three-maps-browse:' + map.id;
+  const storageKey = 'three-maps-browse:' + effectiveMap.id;
   const selected = resolveRef(atlas, state.selected);
   const selectedKey = selected ? `${selected.mapId}:${selected.id}` : '';
-  const readingMap = selected ? maps.find(item => item.id === selected.mapId)! : map;
+  const readingMap = selected ? effectiveMaps.find(item => item.id === selected.mapId)! : effectiveMap;
   const readingNodes = atlas.catalogs.get(readingMap.id)!;
   const path = readingMap.learningPath ?? [], position = selected ? path.indexOf(selected.id) : -1;
   const matches = useMemo(() => filterCatalog(nodes, state.filters, localEdges), [nodes, state.filters, localEdges]);
-  const outside = selected?.mapId === map.id && !selected.collection && !matches.some(node => node.id === selected.id);
+  const outside = selected?.mapId === effectiveMap.id && !selected.collection && !matches.some(node => node.id === selected.id);
   const points = nodes.filter(node => node.parent);
-  const concepts = localEdges.filter(edge => edge.targetMap === map.id && edge.kind !== 'hierarchy');
-  const ecosystem = map.id === 'ecosystem', cognition = map.id === 'cognition';
+  const concepts = localEdges.filter(edge => edge.targetMap === effectiveMap.id && edge.kind !== 'hierarchy');
+  const ecosystem = effectiveMap.id === 'ecosystem', cognition = effectiveMap.id === 'cognition';
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchCommunityNodes(feedbackService, { signal: controller.signal }).then((loaded) => {
+      if (!controller.signal.aborted && loaded.length > 0) {
+        handledUrl.current = '';
+        setCommunityNodes(loaded);
+      }
+    });
+    return () => controller.abort();
+  }, []);
 
   const navigate = useCallback((next: ExplorerState, replace = false) => {
     current.current = next; setState(next); setMergedFrom(false);
-    const url = window.location.pathname + explorerUrl(next, map);
+    const url = window.location.pathname + explorerUrl(next, effectiveMap);
     handledUrl.current = url;
     if (url !== window.location.pathname + window.location.search + window.location.hash) window.history[replace ? 'replaceState' : 'pushState'](null, '', url);
-  }, [map]);
+  }, [effectiveMap]);
   const remember = useCallback(() => {
     try { sessionStorage.setItem(storageKey, JSON.stringify({ url: window.location.pathname + window.location.search + window.location.hash, scroll: window.scrollY, panels: scrolls.current })); } catch { /* Optional browse memory. */ }
   }, [storageKey]);
@@ -55,7 +71,7 @@ export function LearningExplorer({ map, maps, statuses, sourceTitles }: Props) {
       const url = window.location.pathname + window.location.search + window.location.hash;
       if (handledUrl.current === url) return;
       handledUrl.current = url;
-      const next = readExplorerState(window.location.search, window.location.hash, map, atlas);
+      const next = readExplorerState(window.location.search, window.location.hash, effectiveMap, atlas);
       if (Object.values(next.filters).some(Boolean)) next.expanded = [...new Set([...next.expanded, ...filterCatalog(nodes, next.filters, localEdges).map(node => node.groupId)])];
       const oldId = window.location.hash.startsWith('#node-') ? window.location.hash.slice(6) : '';
       setMergedFrom(!!oldId && !!next.selected && oldId !== next.selected.nodeId);
@@ -63,7 +79,7 @@ export function LearningExplorer({ map, maps, statuses, sourceTitles }: Props) {
       setAdvanced(!!(next.filters.type || next.filters.understanding || next.filters.verification));
     };
     const sync = () => {
-      if (window.location.pathname.replace(/\/$/, '') === `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/docs/${map.id}`) read();
+      if (window.location.pathname.replace(/\/$/, '') === `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/docs/${effectiveMap.id}`) read();
     };
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
@@ -76,7 +92,7 @@ export function LearningExplorer({ map, maps, statuses, sourceTitles }: Props) {
     media.addEventListener('change', resize);
     window.addEventListener('popstate', sync); window.addEventListener('hashchange', sync); window.addEventListener(appLocationChangeEvent, sync); window.addEventListener('pagehide', remember);
     return () => { media.removeEventListener('change', resize); window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener(appLocationChangeEvent, sync); window.removeEventListener('pagehide', remember); };
-  }, [atlas, map, nodes, localEdges, storageKey, remember]);
+  }, [atlas, effectiveMap, nodes, localEdges, storageKey, remember]);
 
   const open = useCallback((ref: NodeRef) => {
     const node = resolveRef(atlas, ref); if (!node) return;
@@ -146,9 +162,9 @@ export function LearningExplorer({ map, maps, statuses, sourceTitles }: Props) {
           <label>学习状态<select aria-label="学习状态" value={state.filters.understanding} onChange={event => changeFilter('understanding', event.target.value)}><option value="">全部学习状态</option>{understandingOptions.map(value => <option key={value}>{value}</option>)}</select></label>
           <label>核实状态<select aria-label="核实状态" value={state.filters.verification} onChange={event => changeFilter('verification', event.target.value)}><option value="">全部状态</option>{verificationOptions.map(value => <option key={value}>{value}</option>)}</select></label>
         </div></details><button type="button" className={styles.resetDomain} onClick={() => navigate({ ...state, filters: emptyFilters })}>重置筛选</button></section>
-        {!matches.length && !outside ? <div className={styles.empty}><Search size={28} /><h2>没有找到匹配的知识点</h2><button type="button" onClick={() => navigate({ ...state, filters: emptyFilters })}>清除筛选</button></div> : <RadialGraph atlas={atlas} map={map} matches={matches} totalPoints={points.length} expanded={state.expanded} selected={state.selected} focus={state.focus} scope={state.scope}
+        {!matches.length && !outside ? <div className={styles.empty}><Search size={28} /><h2>没有找到匹配的知识点</h2><button type="button" onClick={() => navigate({ ...state, filters: emptyFilters })}>清除筛选</button></div> : <RadialGraph atlas={atlas} map={effectiveMap} matches={matches} totalPoints={points.length} expanded={state.expanded} selected={state.selected} focus={state.focus} scope={state.scope}
           onScope={scope => navigate({ ...state, scope })} onSelect={open} onToggle={toggle} onCollapse={() => navigate({ ...state, expanded: [], selected: null, focus: '', filters: emptyFilters })} />}
-      </> : <section aria-label="地图层级内容">{outline(map.branches)}{!!map.legacyCollections?.length && <section className={styles.legacyOutline} aria-label="旧分类专题"><h2>旧分类专题</h2>{map.legacyCollections.map(collection => <details id={`node-${collection.id}`} key={collection.id}><summary>{collection.title}</summary><p>旧分类内容已并入核心主题，本入口不计入统计。</p><ul>{collection.members.map(id => <li key={id}><Link href={`/docs/${map.id}/#node-${id}`}>{nodes.find(node => node.id === id)?.title}</Link></li>)}</ul></details>)}</section>}{!!map.nodeAliases && <details className={styles.legacyOutline}><summary>旧条目与合并位置</summary><ul>{Object.entries(map.nodeAliases).map(([oldId, targetId]) => <li id={`node-${oldId}`} key={oldId}><Link href={`/docs/${map.id}/#node-${targetId}`}>{oldId} → {nodes.find(node => node.id === targetId)?.title}</Link></li>)}</ul></details>}</section>}
+      </> : <section aria-label="地图层级内容">{outline(effectiveMap.branches)}{!!effectiveMap.legacyCollections?.length && <section className={styles.legacyOutline} aria-label="旧分类专题"><h2>旧分类专题</h2>{effectiveMap.legacyCollections.map(collection => <details id={`node-${collection.id}`} key={collection.id}><summary>{collection.title}</summary><p>旧分类内容已并入核心主题，本入口不计入统计。</p><ul>{collection.members.map(id => <li key={id}><Link href={`/docs/${effectiveMap.id}/#node-${id}`}>{nodes.find(node => node.id === id)?.title}</Link></li>)}</ul></details>)}</section>}{!!effectiveMap.nodeAliases && <details className={styles.legacyOutline}><summary>旧条目与合并位置</summary><ul>{Object.entries(effectiveMap.nodeAliases).map(([oldId, targetId]) => <li id={`node-${oldId}`} key={oldId}><Link href={`/docs/${effectiveMap.id}/#node-${targetId}`}>{oldId} → {nodes.find(node => node.id === targetId)?.title}</Link></li>)}</ul></details>}</section>}
     </div>
     {selected && <>{mobile && <div className={radial.scrim} onClick={close} aria-hidden="true" />}<aside ref={panel} id="map-reading-panel" className={radial.reader} data-map={selected.mapId} role={mobile ? 'dialog' : 'complementary'} aria-modal={mobile || undefined} aria-labelledby="reading-title">
       <header className={styles.domainPanelTop}><div><span>{readingMap.title}{selected.path.length > 0 && ` / ${selected.path.join(' / ')}`}</span>{selected.parent && <button type="button" onClick={() => open({ mapId: selected.mapId, nodeId: selected.parent! })} aria-label="返回上一层"><ArrowLeft size={14} />返回主题</button>}</div><button type="button" aria-label="关闭阅读面板" onClick={close}><X size={20} /></button></header>

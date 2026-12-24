@@ -10,6 +10,7 @@ export function DomainLesson({ lesson, profile }: { lesson: NodeLesson; profile?
 }
 
 export function DomainExample({ lesson }: { lesson: NodeLesson }) {
+  if (!lesson.example.steps.length && !lesson.example.output) return null;
   return <details className={styles.lessonMore}>
     <summary>应用示例</summary>
     <div className={styles.exampleContent}>

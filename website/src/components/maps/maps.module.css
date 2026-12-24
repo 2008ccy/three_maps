@@ -291,6 +291,10 @@
 .lessonConfusions li { color: var(--text-body); font-size: 15.5px; line-height: 1.9; }
 .lessonConfusions li + li { margin-top: 12px; }
 .lessonExtras { margin-top: 28px; border-top: 1px solid var(--color-fd-border); }
+.lessonExtras:empty { display: none; }
+.communityMeta { margin-top: 22px; padding: 14px 16px; border: 1px solid var(--color-fd-border); border-left: 2px solid var(--tone); border-radius: var(--radius); background: color-mix(in srgb, var(--color-fd-muted-foreground) 3%, transparent); font-size: 13.5px; line-height: 1.75; color: var(--color-fd-muted-foreground); }
+.communityMeta p + p { margin-top: 4px; }
+.communityMeta a { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; color: var(--tone); }
 .lessonMore,.lessonSources { border-bottom: 1px solid var(--color-fd-border); padding: 15px 0; font-size: 15px; line-height: 1.85; }
 .lessonMore > summary,.lessonSources > summary { color: var(--text-body); font-size: 14.5px; font-weight: 500; }
 .lessonMore section { margin-top: 16px; }

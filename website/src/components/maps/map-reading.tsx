@@ -72,11 +72,16 @@ export function MapReading({ node, atlas, sourceTitles, onOpen, remember }: {
         })}
       </div>
     </section>}
+    {node.community && <section className={styles.communityMeta} aria-label="补充节点信息">
+      <p>提交者：{node.community.nickname || '匿名访客'}</p>
+      {node.community.classifyNote && <p>{node.community.classifyNote}</p>}
+      {node.community.referenceUrl && <a href={node.community.referenceUrl} target="_blank" rel="noopener noreferrer">参考链接 <ArrowUpRight size={13} aria-hidden="true" /></a>}
+    </section>}
     <div className={styles.lessonExtras}>
       {node.lesson && <DomainExample key={`example-${key}`} lesson={node.lesson} />}
       {node.lesson && <DomainAdvanced key={`advanced-${key}`} lesson={node.lesson} />}
       {!!sourceIds.length && <details key={`sources-${key}`} className={styles.lessonSources}><summary>参考来源（{sourceIds.length}）</summary><nav aria-label="内容来源">{sourceIds.map(id => <Link key={id} href={`/docs/sources/#${id.toLowerCase()}`} onClick={remember}><span>{sourceTitles[id] ?? id}</span><small>{id}<ArrowUpRight size={12} /></small></Link>)}</nav></details>}
     </div>
-    {!node.collection && <nav className={styles.feedbackAction} aria-label={node.parent ? '知识点反馈' : '主题反馈'}><Link href={feedbackComposeHref({ mapId: node.mapId, nodeId: node.id })} onClick={remember}>{node.parent ? '反馈这个知识点' : '反馈这个主题'}<ArrowUpRight size={14} aria-hidden="true" /></Link></nav>}
+    {!node.collection && <nav className={styles.feedbackAction} aria-label={node.parent ? '知识点反馈' : '主题反馈'}><Link href={feedbackComposeHref(node.community ? { mapId: node.mapId } : { mapId: node.mapId, nodeId: node.id })} onClick={remember}>{node.parent ? '反馈这个知识点' : '反馈这个主题'}<ArrowUpRight size={14} aria-hidden="true" /></Link></nav>}
   </>;
 }

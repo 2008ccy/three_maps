@@ -19,6 +19,13 @@ export type TeamProfile = {
   reusable: string; dependencies: string; limits: string; missingEvidence: string;
 };
 export type LegacyCollection = { id: string; title: string; summary: string; members: string[]; documents: DocumentRef[]; sources: string[] };
+export type CommunityNodeMeta = {
+  feedbackId: string;
+  nickname?: string;
+  referenceUrl?: string;
+  classifyNote?: string;
+  createdAt: string;
+};
 export type MapNode = {
   id: string;
   title: string;
@@ -36,6 +43,7 @@ export type MapNode = {
   topic?: TopicLesson;
   records?: EvidenceRecord[];
   teamProfile?: TeamProfile;
+  community?: CommunityNodeMeta;
 };
 export type MapDefinition = {
   id: MapKey;

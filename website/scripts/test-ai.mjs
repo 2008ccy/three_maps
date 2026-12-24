@@ -12,6 +12,9 @@ import { createFeedbackClient } from '../src/lib/feedback-client.ts';
 import { feedbackInputSchema } from '../src/lib/feedback-contract.ts';
 import { feedbackCatalogNodes } from '../src/lib/feedback-targets.ts';
 import { buildNodeRequestInput, formatNodeRequestContent, parseNodeRequestContent } from '../src/lib/node-request.ts';
+import { fetchCommunityNodes, mergeCommunityNodes } from '../src/lib/community-nodes.ts';
+import { maps } from '../src/lib/maps/content.ts';
+import { buildAtlas, buildExpandedGraph } from '../src/lib/maps/expanded-graph.ts';
 
 function createMemoryD1() {
   const sqlite = new DatabaseSync(':memory:');
@@ -620,4 +623,75 @@ test('Cloudflare Worker /classify-node and classifyNodeWithAi classify missing m
   assert.equal(mixed.mapId, 'ecosystem');
   assert.equal(mixed.prevNodeId, 'huggingface');
   assert.equal(mixed.nextNodeId, 'inference-tools');
+});
+
+test('approved node requests flow from Cloudflare D1 /community-nodes into merged atlas and expanded graph', async () => {
+  resetRateLimiterForTests();
+  const db = createMemoryD1();
+  const origin = 'https://2008ccy.github.io';
+  const env = { FEEDBACK_DB: db, ALLOWED_ORIGINS: origin };
+  const service = { configured: true, baseUrl: 'https://worker.test', message: '' };
+  const workerFetch = (url, init) =>
+    handleRequest(new Request(url, { ...init, headers: { Origin: origin, ...(init?.headers ?? {}) } }), env);
+
+  const feedbackClient = createFeedbackClient(service, workerFetch);
+  const input = buildNodeRequestInput({
+    title: '重排序 Rerank',
+    summary: '在初步检索召回候选片段后，使用交叉编码器重新打分排序，把最相关的依据排在前面。',
+    mapId: 'domain',
+    prevNodeId: 'retrieval',
+    nextNodeId: 'rag',
+    classifySource: 'ai',
+    aiReason: '位于初步检索与 RAG 生成之间，提升命中片段质量。',
+    nickname: '演示同学',
+    referenceUrl: 'https://www.sbert.net/examples/cross_encoder/applications/README.html',
+  });
+  const created = await feedbackClient.submitFeedback(input, '44444444-4444-4444-8444-444444444444');
+
+  // Pending ('待核实') requests do NOT appear on the live map yet.
+  const beforeApproval = await fetchCommunityNodes(service, { fetcher: workerFetch });
+  assert.equal(beforeApproval.length, 0);
+
+  // Maintainer approves in Cloudflare D1 by setting status = '已完成'.
+  db.sqlite.prepare("UPDATE feedback SET status = '已完成' WHERE id = ?").run(created.id);
+
+  const approved = await fetchCommunityNodes(service, { fetcher: workerFetch });
+  assert.equal(approved.length, 1);
+  assert.equal(approved[0].title, '重排序 Rerank');
+  assert.equal(approved[0].mapId, 'domain');
+  assert.equal(approved[0].prevNodeId, 'retrieval');
+  assert.equal(approved[0].nextNodeId, 'rag');
+  assert.equal(approved[0].nickname, '演示同学');
+
+  // Map-filtered query only returns matching map.
+  const ecoOnly = await fetchCommunityNodes(service, { mapId: 'ecosystem', fetcher: workerFetch });
+  assert.equal(ecoOnly.length, 0);
+
+  // Merge into static maps without mutating originals.
+  const staticDomainCount = maps[0].branches.flatMap((b) => b.children ?? []).length;
+  const mergedMaps = mergeCommunityNodes(maps, approved);
+  assert.equal(maps[0].branches.flatMap((b) => b.children ?? []).length, staticDomainCount);
+
+  const mergedDomain = mergedMaps.find((m) => m.id === 'domain');
+  assert.ok(mergedDomain);
+  assert.equal(mergedDomain.branches.flatMap((b) => b.children ?? []).length, staticDomainCount + 1);
+
+  const systemBranch = mergedDomain.branches.find((b) => b.id === 'system');
+  const dynamicNode = systemBranch?.children?.find((c) => c.id === approved[0].id);
+  assert.ok(dynamicNode, 'new node should attach under system branch (owner of retrieval & rag)');
+  assert.equal(dynamicNode.title, '重排序 Rerank');
+  assert.equal(dynamicNode.community?.feedbackId, created.id);
+
+  // Learning path inserts the node right between retrieval and rag.
+  const retrievalIdx = mergedDomain.learningPath.indexOf('retrieval');
+  assert.equal(mergedDomain.learningPath[retrievalIdx + 1], approved[0].id);
+
+  // Expanded graph includes the dynamic node and both directed core edges.
+  const atlas = buildAtlas(mergedMaps);
+  const catalog = atlas.catalogs.get('domain');
+  const graph = buildExpandedGraph(atlas, mergedDomain, catalog, ['system'], 'core', { mapId: 'domain', nodeId: approved[0].id });
+  const nodeKey = `domain:${approved[0].id}`;
+  assert.ok(graph.nodes.some((n) => n.key === nodeKey));
+  assert.ok(graph.relations.some((e) => e.from === 'domain:retrieval' && e.to === nodeKey));
+  assert.ok(graph.relations.some((e) => e.from === nodeKey && e.to === 'domain:rag'));
 });

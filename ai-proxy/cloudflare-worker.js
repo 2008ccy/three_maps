@@ -5,6 +5,7 @@
 //   - GET  /feedback        : Public feedback list with filters & pagination (Cloudflare D1)
 //   - GET  /feedback/FB-... : Single public feedback detail (Cloudflare D1)
 //   - POST /feedback        : Submit public feedback with idempotency & rate limit (Cloudflare D1)
+//   - GET  /community-nodes : Approved dynamic map nodes (Cloudflare D1, status = '已完成')
 //
 // Configure Environment Variables / Secrets in Worker Settings:
 //   - DEEPSEEK_API_KEY (Secret)  : Your DeepSeek API Key (never committed to Git).
@@ -14,7 +15,7 @@
 //   - RATE_LIMIT_PER_MIN (Var)   : Optional, default "8" AI requests/min per IP.
 //   - FEEDBACK_DB      (D1 Bind) : Cloudflare D1 database bound in wrangler.toml [[d1_databases]].
 
-import { FEEDBACK_MAPS, handleFeedbackRequest, resetFeedbackRateLimiterForTests } from './feedback-d1.js';
+import { FEEDBACK_MAPS, handleCommunityNodesRequest, handleFeedbackRequest, resetFeedbackRateLimiterForTests } from './feedback-d1.js';
 import { ACTIVE_TARGETS } from './targets.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -488,6 +489,10 @@ export async function handleRequest(request, env = {}, deps = {}) {
 
   if (pathname === '/feedback' || pathname.startsWith('/feedback/')) {
     return handleFeedbackRequest(request, env, matchedOrigin, deps);
+  }
+
+  if (pathname === '/community-nodes') {
+    return handleCommunityNodesRequest(request, env, matchedOrigin);
   }
 
   if (request.method === 'OPTIONS') {

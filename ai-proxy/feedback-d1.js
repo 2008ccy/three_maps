@@ -3,6 +3,7 @@
 //   GET  /feedback         -> 200 { items, nextCursor }
 //   GET  /feedback/FB-UUID -> 200 { item }
 //   POST /feedback         -> 201 { item } (200 on idempotent replay, 409 on conflict)
+//   GET  /community-nodes  -> 200 { nodes } (approved node requests where status = '已完成')
 
 import { ACTIVE_TARGETS } from './targets.js';
 
@@ -240,6 +241,105 @@ function fail(status, code, message, origin, extra = {}) {
 
 const SELECT_PUBLIC_COLS =
   'id, map_id, node_id, type, content, nickname, reference_url, created_at, status, reply, resolution, release_version, is_public';
+const NODE_REQUEST_PREFIX = '【申请添加节点】';
+
+function extractNodeIdFromLine(line, mapId) {
+  if (!line || line === '暂未指定') return null;
+  const match = line.match(/\(([a-z0-9-]+)\)\s*$/);
+  const candidate = match ? match[1] : (NODE_ID_RE.test(line) ? line : null);
+  if (!candidate || !ACTIVE_TARGETS.has(`${mapId}:${candidate}`)) return null;
+  return candidate;
+}
+
+function projectCommunityNode(row) {
+  if (!row || Number(row.is_public) !== 1 || row.status !== '已完成') return null;
+  const feedbackId = String(row.id ?? '');
+  if (!FEEDBACK_ID_RE.test(feedbackId) || !FEEDBACK_MAPS.includes(row.map_id) || !isValidIsoDate(row.created_at)) {
+    return null;
+  }
+  const content = typeof row.content === 'string' ? row.content : '';
+  if (!content.startsWith(NODE_REQUEST_PREFIX)) return null;
+  const lines = content.split('\n');
+  const title = lines[0].slice(NODE_REQUEST_PREFIX.length).trim();
+  if (!title) return null;
+
+  let prevNodeId = null;
+  let nextNodeId = null;
+  let classifyNote;
+  let summaryStart = -1;
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith('前置链接：')) prevNodeId = extractNodeIdFromLine(line.slice('前置链接：'.length).trim(), row.map_id);
+    else if (line.startsWith('后续链接：')) nextNodeId = extractNodeIdFromLine(line.slice('后续链接：'.length).trim(), row.map_id);
+    else if (line.startsWith('归类方式：')) classifyNote = line.slice('归类方式：'.length).trim() || undefined;
+    else if (line === '节点说明：') {
+      summaryStart = i + 1;
+      break;
+    }
+  }
+  if (prevNodeId && nextNodeId === prevNodeId) nextNodeId = null;
+  const summary = (summaryStart >= 0 ? lines.slice(summaryStart).join('\n') : lines.slice(1).join('\n')).trim();
+  if (!summary) return null;
+
+  const shortId = feedbackId.slice(3, 11).toLowerCase();
+  const node = {
+    id: `community-${shortId}`,
+    feedbackId,
+    mapId: row.map_id,
+    title,
+    summary,
+    prevNodeId,
+    nextNodeId,
+    createdAt: row.created_at,
+  };
+  if (classifyNote) node.classifyNote = classifyNote;
+  if (typeof row.nickname === 'string' && row.nickname.trim()) node.nickname = row.nickname.trim();
+  if (typeof row.reference_url === 'string' && isValidPublicUrl(row.reference_url.trim())) {
+    node.referenceUrl = row.reference_url.trim();
+  }
+  return node;
+}
+
+export async function handleCommunityNodesRequest(request, env, matchedOrigin) {
+  if (request.method === 'OPTIONS') {
+    return respond(null, 204, matchedOrigin);
+  }
+  if (request.method !== 'GET') {
+    return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法。', matchedOrigin);
+  }
+  const db = env?.FEEDBACK_DB;
+  if (!db) {
+    return respond({ nodes: [] }, 200, matchedOrigin);
+  }
+
+  const url = new URL(request.url);
+  for (const key of url.searchParams.keys()) {
+    if (key !== 'map') {
+      return fail(400, 'INVALID_INPUT', '筛选参数无效。', matchedOrigin);
+    }
+  }
+  const map = url.searchParams.get('map') ?? '';
+  if (map && !FEEDBACK_MAPS.includes(map)) {
+    return fail(400, 'INVALID_INPUT', '地图筛选参数无效。', matchedOrigin);
+  }
+
+  try {
+    const conditions = ['is_public = 1', "status = '已完成'", "content LIKE '【申请添加节点】%'"];
+    const params = [];
+    if (map) {
+      conditions.push('map_id = ?');
+      params.push(map);
+    }
+    const sql = `SELECT ${SELECT_PUBLIC_COLS} FROM feedback WHERE ${conditions.join(' AND ')} ORDER BY created_at ASC, id ASC LIMIT 100`;
+    const result = await db.prepare(sql).bind(...params).all();
+    const rows = Array.isArray(result?.results) ? result.results : [];
+    const nodes = rows.map(projectCommunityNode).filter(Boolean);
+    return respond({ nodes }, 200, matchedOrigin);
+  } catch {
+    return fail(503, 'SERVICE_UNAVAILABLE', '动态节点服务暂时不可用。', matchedOrigin);
+  }
+}
 
 export async function handleFeedbackRequest(request, env, matchedOrigin, deps = {}) {
   const now = deps.now ?? Date.now;
