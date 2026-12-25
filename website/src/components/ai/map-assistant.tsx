@@ -8,7 +8,7 @@ import { withBasePath } from '@/lib/shared';
 import { mapLabels, type MapKey } from '@/lib/map-labels';
 import { aiService } from '@/lib/ai/config';
 import { parseCitations, retrieveNodes, type AiCorpus, type AiCorpusNode } from '@/lib/ai/corpus';
-import { AiClientError, askMapAi, checkAiStatus, type ChatMessage } from '@/lib/ai/client';
+import { AiClientError, AI_BUSY_EVENT, askMapAi, checkAiStatus, type ChatMessage } from '@/lib/ai/client';
 import { DesktopPets } from './desktop-pets';
 import styles from './map-assistant.module.css';
 
@@ -52,12 +52,23 @@ export function MapAssistant() {
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [externalBusy, setExternalBusy] = useState(false);
+  const [activePetId, setActivePetId] = useState<string>('pet-coral');
   const [error, setError] = useState<string | null>(null);
   const [recallCount, setRecallCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
   const statusAbortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onBusy = (event: Event) => {
+      const detail = (event as CustomEvent<{ busy?: boolean }>).detail;
+      setExternalBusy(Boolean(detail?.busy));
+    };
+    window.addEventListener(AI_BUSY_EVENT, onBusy);
+    return () => window.removeEventListener(AI_BUSY_EVENT, onBusy);
+  }, []);
 
   useEffect(() => {
     const syncHash = () => setCurrentNodeId(readHashNodeId());
@@ -384,9 +395,24 @@ export function MapAssistant() {
         pathname={pathname}
         open={open}
         configured={isOnline}
-        thinking={loading}
+        thinking={loading || externalBusy}
+        typing={open && isOnline && input.trim().length > 0 && !loading}
+        activePetId={activePetId}
         recallCount={recallCount}
-        onToggleOpen={() => setOpen((v) => !v)}
+        onPetClick={(petId) => {
+          if (!open) {
+            setActivePetId(petId);
+            setOpen(true);
+            return;
+          }
+          if (petId !== activePetId) {
+            setActivePetId(petId);
+            return;
+          }
+          if (!loading) {
+            setOpen(false);
+          }
+        }}
       />
     </div>
   );

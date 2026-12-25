@@ -695,3 +695,58 @@ test('approved node requests flow from Cloudflare D1 /community-nodes into merge
   assert.ok(graph.relations.some((e) => e.from === 'domain:retrieval' && e.to === nodeKey));
   assert.ok(graph.relations.some((e) => e.from === nodeKey && e.to === 'domain:rag'));
 });
+
+test('when AI is working, clicked active pet enters work mode while the other pet sleeps with Z', () => {
+  const viewport = { width: 1280, height: 800 };
+  const fakeCard = /** @type {Element} */ ({});
+  const ledges = [
+    { id: 'card-1', x1: 40, x2: 520, y: 460, priority: 100, el: fakeCard },
+    { id: 'viewport-floor', x1: 0, x2: 1280, y: 800, priority: 1, el: null },
+  ];
+  let pets = createInitialPets(ledges, viewport);
+  for (let i = 0; i < 60; i++) {
+    pets = stepPets(pets, ledges, viewport, 1 / 60, { random: () => 0.5 });
+  }
+
+  // Click purple cat -> cat works, coral sleeps.
+  const phaseBefore = pets.find((p) => p.id === 'pet-cat').walkPhase;
+  for (let i = 0; i < 15; i++) {
+    pets = stepPets(pets, ledges, viewport, 1 / 60, { thinking: true, activePetId: 'pet-cat', random: () => 0.5 });
+  }
+  const catWorking = pets.find((p) => p.id === 'pet-cat');
+  const coralSleeping = pets.find((p) => p.id === 'pet-coral');
+  assert.equal(catWorking.mode, 'work');
+  assert.equal(catWorking.emote, 'none');
+  assert.ok(catWorking.walkPhase > phaseBefore, 'working pet should advance typing/spark animation phase');
+  assert.equal(coralSleeping.mode, 'sleep');
+  assert.equal(coralSleeping.emote, 'zzz');
+
+  // Switch active pet to coral -> coral works, cat sleeps.
+  pets = stepPets(pets, ledges, viewport, 1 / 60, { thinking: true, activePetId: 'pet-coral', random: () => 0.5 });
+  assert.equal(pets.find((p) => p.id === 'pet-coral').mode, 'work');
+  assert.equal(pets.find((p) => p.id === 'pet-cat').mode, 'sleep');
+  assert.equal(pets.find((p) => p.id === 'pet-cat').emote, 'zzz');
+
+  // When AI finishes working, working pet celebrates with sparkles before returning to idle/coffee!
+  pets = stepPets(pets, ledges, viewport, 1 / 60, { thinking: false, activePetId: 'pet-coral', random: () => 0.5 });
+  assert.equal(pets.find((p) => p.id === 'pet-coral').mode, 'celebrate');
+  assert.equal(pets.find((p) => p.id === 'pet-coral').emote, 'sparkle');
+
+  // After celebration finishes, typing a question puts active pet into curious mode with '?'.
+  for (let i = 0; i < 160; i++) {
+    pets = stepPets(pets, ledges, viewport, 1 / 60, { thinking: false, activePetId: 'pet-coral', random: () => 0.9 });
+  }
+  pets = stepPets(pets, ledges, viewport, 1 / 60, { thinking: false, typing: true, activePetId: 'pet-coral', random: () => 0.9 });
+  assert.equal(pets.find((p) => p.id === 'pet-coral').mode, 'curious');
+  assert.equal(pets.find((p) => p.id === 'pet-coral').emote, 'question');
+
+  // Hard drop from high up triggers dizzy expression upon landing.
+  const catIdx = pets.findIndex((p) => p.id === 'pet-cat');
+  pets[catIdx] = { ...pets[catIdx], mode: 'fall', y: 100, vy: 620, ledgeId: null, ledgeEl: null, panic: true };
+  for (let i = 0; i < 60; i++) {
+    pets = stepPets(pets, ledges, viewport, 1 / 60, { random: () => 0.9 });
+    if (pets[catIdx].mode === 'dizzy') break;
+  }
+  assert.equal(pets[catIdx].mode, 'dizzy');
+  assert.equal(pets[catIdx].emote, 'dizzy');
+});

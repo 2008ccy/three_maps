@@ -1,6 +1,19 @@
 export type PetSpecies = 'coral' | 'cat';
 
-export type PetMode = 'fall' | 'idle' | 'walk' | 'sit' | 'sleep' | 'drag' | 'hop' | 'greet';
+export type PetMode =
+  | 'fall'
+  | 'idle'
+  | 'walk'
+  | 'sit'
+  | 'coffee'
+  | 'sleep'
+  | 'drag'
+  | 'hop'
+  | 'greet'
+  | 'work'
+  | 'celebrate'
+  | 'dizzy'
+  | 'curious';
 
 export type Ledge = {
   id: string;
@@ -42,7 +55,7 @@ export type PetState = {
   stackedOnId: string | null;
   carryingId: string | null;
   panic: boolean;
-  emote: 'none' | 'heart' | 'zzz' | 'panic';
+  emote: 'none' | 'heart' | 'zzz' | 'panic' | 'sparkle' | 'dizzy' | 'question' | 'steam';
 };
 
 export const GRAVITY = 1480;
@@ -236,6 +249,8 @@ function stackOnto(top: PetState, base: PetState, rand: () => number, impactVy =
 
 export type StepOptions = {
   thinking?: boolean;
+  typing?: boolean;
+  activePetId?: string | null;
   reducedMotion?: boolean;
   random?: () => number;
 };
@@ -251,6 +266,11 @@ export function stepPets(
   const rand = options.random ?? Math.random;
   const reduced = !!options.reducedMotion;
   const thinking = !!options.thinking;
+  const typing = !!options.typing;
+  const workerId =
+    options.activePetId && pets.some((pet) => pet.id === options.activePetId)
+      ? options.activePetId
+      : pets[0]?.id ?? null;
 
   const prevBottoms = new Map<string, number>();
   for (const pet of pets) prevBottoms.set(pet.id, pet.y + pet.height);
@@ -346,14 +366,38 @@ export function stepPets(
       pet.panic = false;
 
       if (thinking) {
-        pet.emote = 'none';
-        if (!reduced) {
-          pet.modeTimer -= dt;
-          if (pet.modeTimer <= 0) {
-            pet.squashX = 0.9;
-            pet.squashY = 1.12;
-            pet.modeTimer = 0.55;
-          }
+        if (pet.id === workerId) {
+          pet.mode = 'work';
+          pet.emote = 'none';
+          pet.facing = pet.x + pet.width + 26 > viewport.width ? -1 : 1;
+          if (!reduced) pet.walkPhase += dt * 9;
+          pet.modeTimer = 0.8;
+        } else {
+          pet.mode = 'sleep';
+          pet.emote = 'zzz';
+          pet.modeTimer = 1.4;
+        }
+        continue;
+      }
+
+      if (pet.mode === 'work') {
+        // Celebrate right after finishing AI work!
+        pet.mode = 'celebrate';
+        pet.emote = 'sparkle';
+        pet.modeTimer = 2.2;
+        pet.squashX = 0.88;
+        pet.squashY = 1.15;
+        continue;
+      }
+
+      if (pet.mode === 'celebrate') {
+        pet.emote = 'sparkle';
+        if (!reduced) pet.walkPhase += dt * 8;
+        pet.modeTimer -= dt;
+        if (pet.modeTimer <= 0) {
+          pet.mode = 'idle';
+          pet.emote = 'none';
+          pet.modeTimer = 2.0 + rand() * 2.5;
         }
         continue;
       }
@@ -413,19 +457,38 @@ export function stepPets(
         if (pet.x > maxX) pet.x = maxX;
 
         if (thinking) {
-          pet.emote = 'none';
-          if (pet.mode === 'sleep' || pet.mode === 'sit') pet.mode = 'idle';
-          pet.modeTimer -= dt;
-          if (!reduced && !pet.carryingId && pet.modeTimer <= 0) {
-            pet.mode = 'hop';
-            pet.ledgeId = null;
-            pet.ledgeEl = null;
-            pet.vy = -210;
-            pet.vx = pet.facing * 24;
-            pet.squashX = 0.86;
-            pet.squashY = 1.18;
-            pet.modeTimer = 0.7 + rand() * 0.5;
+          pet.vx = 0;
+          pet.vy = 0;
+          if (pet.id === workerId) {
+            pet.mode = 'work';
+            pet.emote = 'none';
+            pet.facing = pet.x + pet.width + 26 > viewport.width ? -1 : 1;
+            if (!reduced) pet.walkPhase += dt * 9;
+            pet.modeTimer = 0.8;
+          } else {
+            pet.mode = 'sleep';
+            pet.emote = 'zzz';
+            pet.modeTimer = 1.4;
           }
+          continue;
+        }
+
+        if (pet.mode === 'work') {
+          // Just finished AI work: happy celebration!
+          pet.mode = 'celebrate';
+          pet.emote = 'sparkle';
+          pet.modeTimer = 2.2;
+          pet.squashX = 0.86;
+          pet.squashY = 1.18;
+          continue;
+        }
+
+        // User is actively typing a question: active pet listens curiously!
+        if (typing && pet.id === workerId && pet.mode !== 'celebrate' && pet.mode !== 'dizzy') {
+          pet.vx = 0;
+          pet.mode = 'curious';
+          pet.emote = 'question';
+          pet.modeTimer = 0.6;
           continue;
         }
 
@@ -439,6 +502,56 @@ export function stepPets(
 
         const speedScale = pet.carryingId ? 0.62 : 1;
         pet.modeTimer -= dt;
+        if (pet.mode === 'dizzy') {
+          pet.vx = 0;
+          pet.emote = 'dizzy';
+          pet.walkPhase += dt * 7;
+          if (pet.modeTimer <= 0) {
+            pet.mode = 'idle';
+            pet.emote = 'none';
+            pet.modeTimer = 1.4 + rand() * 1.6;
+          }
+          continue;
+        }
+        if (pet.mode === 'celebrate') {
+          pet.vx = 0;
+          pet.emote = 'sparkle';
+          pet.walkPhase += dt * 8;
+          if (pet.modeTimer <= 0) {
+            // Unwind with a cozy coffee break or return to idle.
+            if (!pet.carryingId && rand() < 0.45) {
+              pet.mode = 'coffee';
+              pet.emote = 'steam';
+              pet.modeTimer = 4.5 + rand() * 3.5;
+            } else {
+              pet.mode = 'idle';
+              pet.emote = 'none';
+              pet.modeTimer = 1.8 + rand() * 2.0;
+            }
+          }
+          continue;
+        }
+        if (pet.mode === 'curious') {
+          pet.vx = 0;
+          pet.emote = 'question';
+          if (pet.modeTimer <= 0) {
+            pet.mode = 'idle';
+            pet.emote = 'none';
+            pet.modeTimer = 1.5 + rand() * 2.0;
+          }
+          continue;
+        }
+        if (pet.mode === 'coffee') {
+          pet.vx = 0;
+          pet.emote = 'steam';
+          pet.walkPhase += dt * 3;
+          if (pet.modeTimer <= 0) {
+            pet.emote = 'none';
+            pet.mode = 'idle';
+            pet.modeTimer = 1.8 + rand() * 2.2;
+          }
+          continue;
+        }
         if (pet.mode === 'walk') {
           pet.walkPhase += dt * 9.5 * speedScale;
           pet.x += pet.facing * spec.walkSpeed * speedScale * dt;
@@ -511,7 +624,12 @@ export function stepPets(
         } else if (pet.mode === 'sit') {
           pet.emote = 'none';
           if (pet.modeTimer <= 0) {
-            if (!pet.carryingId && rand() < 0.42) {
+            const roll = rand();
+            if (!pet.carryingId && roll < 0.34) {
+              pet.mode = 'coffee';
+              pet.emote = 'steam';
+              pet.modeTimer = 4.5 + rand() * 4.0;
+            } else if (!pet.carryingId && roll < 0.68) {
               pet.mode = 'sleep';
               pet.emote = 'zzz';
               pet.modeTimer = 5.0 + rand() * 5.0;
@@ -604,28 +722,42 @@ export function stepPets(
 
       if (landed) {
         const impact = pet.vy;
+        const hardDrop = impact > 520;
         pet.y = landed.y - pet.height;
         applyLandingSplat(pet, impact);
         pet.vy = 0;
         pet.vx = 0;
         pet.panic = false;
-        pet.emote = 'none';
         pet.ledgeId = landed.id;
         pet.ledgeEl = landed.el;
-        pet.mode = 'idle';
-        pet.modeTimer = 1.2 + rand() * 2.2;
+        if (hardDrop && !reduced) {
+          pet.mode = 'dizzy';
+          pet.emote = 'dizzy';
+          pet.modeTimer = 1.4;
+        } else {
+          pet.emote = 'none';
+          pet.mode = 'idle';
+          pet.modeTimer = 1.2 + rand() * 2.2;
+        }
       } else if (nextBottom >= viewport.height) {
         const impact = pet.vy;
+        const hardDrop = impact > 520;
         pet.y = viewport.height - pet.height;
         applyLandingSplat(pet, impact);
         pet.vy = 0;
         pet.vx = 0;
         pet.panic = false;
-        pet.emote = 'none';
         pet.ledgeId = 'viewport-floor';
         pet.ledgeEl = null;
-        pet.mode = 'idle';
-        pet.modeTimer = 1.4 + rand() * 2.0;
+        if (hardDrop && !reduced) {
+          pet.mode = 'dizzy';
+          pet.emote = 'dizzy';
+          pet.modeTimer = 1.4;
+        } else {
+          pet.emote = 'none';
+          pet.mode = 'idle';
+          pet.modeTimer = 1.4 + rand() * 2.0;
+        }
       }
     }
   }

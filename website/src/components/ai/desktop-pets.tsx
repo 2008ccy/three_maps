@@ -10,7 +10,7 @@ import {
   type PetState,
   type Viewport,
 } from '@/lib/ai/pet-physics';
-import { PixelPetSprite } from './pixel-pets';
+import { PixelDizzy, PixelHeart, PixelPetSprite, PixelQuestion, PixelSleepZ, PixelSparkle } from './pixel-pets';
 import styles from './map-assistant.module.css';
 
 type DesktopPetsProps = {
@@ -18,8 +18,10 @@ type DesktopPetsProps = {
   open: boolean;
   configured: boolean;
   thinking: boolean;
+  typing?: boolean;
+  activePetId: string;
   recallCount: number;
-  onToggleOpen: () => void;
+  onPetClick: (petId: string) => void;
 };
 
 type DragSession = {
@@ -99,7 +101,7 @@ function currentViewport(): Viewport {
   };
 }
 
-export function DesktopPets({ pathname, open, configured, thinking, recallCount, onToggleOpen }: DesktopPetsProps) {
+export function DesktopPets({ pathname, open, configured, thinking, typing = false, activePetId, recallCount, onPetClick }: DesktopPetsProps) {
   const [mounted, setMounted] = useState(false);
   const [pets, setPets] = useState<PetState[]>(SSR_FALLBACK_PETS);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -108,11 +110,21 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
   const ledgesRef = useRef<Ledge[]>([]);
   const dragRef = useRef<DragSession | null>(null);
   const thinkingRef = useRef(thinking);
+  const typingRef = useRef(typing);
+  const activePetIdRef = useRef(activePetId);
   const reducedMotionRef = useRef(false);
 
   useEffect(() => {
     thinkingRef.current = thinking;
   }, [thinking]);
+
+  useEffect(() => {
+    typingRef.current = typing;
+  }, [typing]);
+
+  useEffect(() => {
+    activePetIdRef.current = activePetId;
+  }, [activePetId]);
 
   const placeOnPageLedges = useCallback(() => {
     const vp = currentViewport();
@@ -161,6 +173,8 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
         const vp = currentViewport();
         const next = stepPets(petsRef.current, ledgesRef.current, vp, dt, {
           thinking: thinkingRef.current,
+          typing: typingRef.current,
+          activePetId: activePetIdRef.current,
           reducedMotion: reducedMotionRef.current,
         });
         petsRef.current = next;
@@ -269,9 +283,29 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
     }
 
     if (!drag.moved) {
-      // Plain click: cute happy hop + toggle AI Q&A panel!
-      const next = petsRef.current.map((item) =>
-        item.id === pet.id
+      // Plain click: if AI is currently working, swap worker/sleeper immediately; otherwise cute happy hop!
+      const next = petsRef.current.map((item) => {
+        if (thinkingRef.current) {
+          if (item.id === pet.id) {
+            return {
+              ...item,
+              mode: 'work' as const,
+              vx: 0,
+              vy: 0,
+              panic: false,
+              emote: 'none' as const,
+            };
+          }
+          return {
+            ...item,
+            mode: 'sleep' as const,
+            vx: 0,
+            vy: 0,
+            panic: false,
+            emote: 'zzz' as const,
+          };
+        }
+        return item.id === pet.id
           ? {
               ...item,
               mode: 'hop' as const,
@@ -282,11 +316,12 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
               squashX: 0.86,
               squashY: 1.18,
             }
-          : item,
-      );
+          : item;
+      });
+      activePetIdRef.current = pet.id;
       petsRef.current = next;
       setPets(next);
-      onToggleOpen();
+      onPetClick(pet.id);
       return;
     }
 
@@ -304,10 +339,11 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
     setPets(next);
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+  function handleKeyDown(petId: string, event: React.KeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      onToggleOpen();
+      activePetIdRef.current = petId;
+      onPetClick(petId);
     }
   }
 
@@ -330,6 +366,8 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
             data-ai-trigger={isPrimary ? '' : undefined}
             data-pet={pet.species}
             data-mode={pet.mode}
+            data-working={pet.mode === 'work' || undefined}
+            data-sleeping={pet.mode === 'sleep' || undefined}
             data-panic={isPanic || undefined}
             data-splat={isSquashed || undefined}
             data-stacked={pet.stackedOnId ? 'top' : pet.carryingId ? 'base' : undefined}
@@ -348,7 +386,7 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
             onPointerMove={(event) => handlePointerMove(pet, event)}
             onPointerUp={(event) => handlePointerUp(pet, event)}
             onPointerCancel={(event) => handlePointerUp(pet, event)}
-            onKeyDown={handleKeyDown}
+            onKeyDown={(event) => handleKeyDown(pet.id, event)}
             onMouseEnter={() => setHoveredId(pet.id)}
             onMouseLeave={() => setHoveredId((curr) => (curr === pet.id ? null : curr))}
           >
@@ -357,19 +395,29 @@ export function DesktopPets({ pathname, open, configured, thinking, recallCount,
                 点我问地图 · 可拖拽
               </span>
             )}
-            {!isPanic && thinking && (
+            {!isPanic && (pet.mode === 'sleep' || pet.emote === 'zzz') && (
               <span className={styles.petEmote} aria-hidden="true">
-                ···
+                <PixelSleepZ />
               </span>
             )}
-            {!isPanic && !thinking && pet.emote === 'zzz' && (
+            {!isPanic && (pet.mode === 'celebrate' || pet.emote === 'sparkle') && (
               <span className={styles.petEmote} aria-hidden="true">
-                zZ
+                <PixelSparkle />
               </span>
             )}
-            {!isPanic && !thinking && pet.emote === 'heart' && (
+            {!isPanic && (pet.mode === 'dizzy' || pet.emote === 'dizzy') && (
+              <span className={styles.petEmote} aria-hidden="true">
+                <PixelDizzy />
+              </span>
+            )}
+            {!isPanic && (pet.mode === 'curious' || pet.emote === 'question') && (
+              <span className={styles.petEmote} aria-hidden="true">
+                <PixelQuestion />
+              </span>
+            )}
+            {!isPanic && pet.mode === 'greet' && pet.emote === 'heart' && (
               <span className={styles.petHeart} aria-hidden="true">
-                ♥
+                <PixelHeart />
               </span>
             )}
             <span className={styles.petBody}>
