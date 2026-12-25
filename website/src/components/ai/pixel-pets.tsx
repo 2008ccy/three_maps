@@ -228,12 +228,6 @@ export function PixelPetSprite({ species, mode, facing, walkPhase, blinking, pan
             <rect x="9.9" y={bodyY + 1.8} width="1.0" height="0.9" fill="#18181c" />
             <rect x="10.9" y={bodyY + 2.7} width="0.9" height="0.9" fill="#18181c" />
           </>
-        ) : isCurious ? (
-          <>
-            {/* Curious asymmetric listening eyes */}
-            <rect x="4.8" y={bodyY + 2.1} width="1.1" height="1.7" fill="#18181c" />
-            <rect x="10.1" y={bodyY + 1.6} width="1.3" height="2.3" fill="#18181c" />
-          </>
         ) : isCoffee ? (
           <>
             {/* Cozy half-closed relaxed eyes */}
@@ -323,11 +317,11 @@ export function PixelPetSprite({ species, mode, facing, walkPhase, blinking, pan
         transform: facing === -1 ? 'scaleX(-1)' : undefined,
       }}
     >
-      {/* Pointed cat ears (perked slightly unevenly when curious) */}
+      {/* Pointed cat ears */}
       <rect x="0" y={bodyY - 2} width="1" height="2" fill="#9580e2" />
       <rect x="1" y={bodyY - 1} width="1" height="1" fill="#9580e2" />
       <rect x="10" y={bodyY - 1} width="1" height="1" fill="#9580e2" />
-      <rect x="11" y={bodyY - (isCurious ? 2.4 : 2)} width="1" height={isCurious ? 2.4 : 2} fill="#9580e2" />
+      <rect x="11" y={bodyY - 2} width="1" height="2" fill="#9580e2" />
       {/* Main body */}
       <rect x="0" y={bodyY} width="12" height={carrying ? 6.8 : 7.2} fill="#9580e2" />
 
@@ -394,11 +388,6 @@ export function PixelPetSprite({ species, mode, facing, walkPhase, blinking, pan
           <rect x="7.4" y={bodyY + 3.0} width="0.9" height="0.9" fill="#18181c" />
           <rect x="8.3" y={bodyY + 2.1} width="1.0" height="0.9" fill="#18181c" />
           <rect x="9.3" y={bodyY + 3.0} width="0.9" height="0.9" fill="#18181c" />
-        </>
-      ) : isCurious ? (
-        <>
-          <rect x="2.2" y={bodyY + 2.3} width="1.1" height="1.7" fill="#18181c" />
-          <rect x="8.1" y={bodyY + 1.8} width="1.3" height="2.3" fill="#18181c" />
         </>
       ) : isCoffee ? (
         <>
